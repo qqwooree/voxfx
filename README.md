@@ -56,6 +56,9 @@ cmake --build build --config Release --target VoxStutter_All VoxRiser_All
 Готовые плагины: `build/VoxStutter_artefacts/Release/{VST3,AU,Standalone}` и то же для `VoxRiser`.
 С `-DVOXFX_COPY_PLUGINS=ON` они сами копируются в системные папки плагинов.
 
+**Установщик:** готовые `.pkg` (macOS) и `Setup.exe` (Windows) лежат в
+[Releases](https://github.com/qqwooree/voxfx/releases/latest). Новый релиз собирается сам при пуше тега `vX.Y.Z`.
+
 **Без своей сборки:** залей проект в GitHub — workflow `.github/workflows/build.yml`
 сам соберёт macOS (Universal: Apple Silicon + Intel) и Windows версии,
 архивы будут во вкладке *Actions → последний запуск → Artifacts*. Установка — `INSTALL_RU.txt`.
