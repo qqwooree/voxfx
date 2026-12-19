@@ -1,0 +1,324 @@
+#include "Catalog.h"
+#include "Security.h"
+
+#ifndef AETH_LAUNCHER_VERSION
+ #define AETH_LAUNCHER_VERSION "0.0.0"
+#endif
+
+juce::String aethLauncherVersion() { return AETH_LAUNCHER_VERSION; }
+
+juce::String aethPlatformKey()
+{
+   #if JUCE_MAC
+    return "mac";
+   #elif JUCE_WINDOWS
+    return "win";
+   #else
+    return "linux";
+   #endif
+}
+
+int aethCompareVersions (const juce::String& a, const juce::String& b)
+{
+    juce::StringArray x, y;
+    x.addTokens (a, ".", {});
+    y.addTokens (b, ".", {});
+    for (int i = 0; i < juce::jmax (x.size(), y.size()); ++i)
+    {
+        const int xi = x[i].getIntValue(), yi = y[i].getIntValue();
+        if (xi != yi) return xi < yi ? -1 : 1;
+    }
+    return 0;
+}
+
+juce::File aethDataDir()
+{
+    auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    base = base.getChildFile ("Application Support");
+   #endif
+    return base.getChildFile ("Aeth");
+}
+
+//==============================================================================
+static AethPackage parsePackage (const juce::var& v)
+{
+    AethPackage p;
+    p.url = v.getProperty ("url", {}).toString();
+    p.sha256 = v.getProperty ("sha256", {}).toString().toLowerCase();
+    p.size = (juce::int64) v.getProperty ("size", 0);
+    return p;
+}
+
+static std::map<juce::String, AethPackage> parsePackages (const juce::var& v)
+{
+    std::map<juce::String, AethPackage> m;
+    if (auto* o = v.getDynamicObject())
+        for (auto& prop : o->getProperties())
+        {
+            auto p = parsePackage (prop.value);
+            if (p.isValid() && AethSecurity::isTrustedUrl (juce::URL (p.url)))
+                m[prop.name.toString()] = p;
+        }
+    return m;
+}
+
+static bool isSafeId (const juce::String& s)
+{
+    return s.isNotEmpty() && s.length() <= 40 && s.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-");
+}
+
+static bool isSafeName (const juce::String& s)
+{
+    return s.isNotEmpty() && s.length() <= 40
+           && s.containsOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_");
+}
+
+juce::Result AethCatalog::parse (const juce::String& json, AethCatalog& out)
+{
+    const auto root = juce::JSON::parse (json);
+    if (! root.isObject())
+        return juce::Result::fail ("Catalog is not valid JSON");
+
+    out = {};
+    out.schema = (int) root.getProperty ("schema", 0);
+    out.sequence = (juce::int64) root.getProperty ("sequence", 0);
+    out.generated = root.getProperty ("generated", {}).toString();
+    if (out.schema < 1 || out.sequence <= 0)
+        return juce::Result::fail ("Catalog has no schema / sequence");
+
+    const auto launcher = root.getProperty ("launcher", {});
+    out.launcherVersion = launcher.getProperty ("version", {}).toString();
+    out.launcherNotes = launcher.getProperty ("notes", {}).toString();
+    out.homepage = launcher.getProperty ("homepage", {}).toString();
+    out.launcherPackages = parsePackages (launcher.getProperty ("packages", {}));
+
+    if (auto* arr = root.getProperty ("plugins", {}).getArray())
+    {
+        for (auto& v : *arr)
+        {
+            AethPlugin p;
+            p.id = v.getProperty ("id", {}).toString();
+            p.name = v.getProperty ("name", {}).toString();
+            // ids and names end up in file names: only allow plain characters
+            if (! isSafeId (p.id) || ! isSafeName (p.name))
+                continue;
+            p.tagline = v.getProperty ("tagline", {}).toString();
+            p.description = v.getProperty ("description", {}).toString();
+            p.version = v.getProperty ("version", {}).toString();
+            p.category = v.getProperty ("category", {}).toString();
+            p.changelog = v.getProperty ("changelog", {}).toString();
+            p.released = v.getProperty ("released", {}).toString();
+            p.minLauncher = v.getProperty ("minLauncher", {}).toString();
+            if (auto* f = v.getProperty ("formats", {}).getArray())
+                for (auto& x : *f)
+                    p.formats.add (x.toString());
+            p.thumb = parsePackage (v.getProperty ("thumb", {}));
+            p.packages = parsePackages (v.getProperty ("packages", {}));
+            out.plugins.push_back (std::move (p));
+        }
+    }
+    return juce::Result::ok();
+}
+
+const AethPlugin* AethCatalog::find (const juce::String& id) const
+{
+    for (auto& p : plugins)
+        if (p.id == id)
+            return &p;
+    return nullptr;
+}
+
+const AethPackage* AethPlugin::packageForThisPlatform() const
+{
+    auto it = packages.find (aethPlatformKey());
+    return it != packages.end() ? &it->second : nullptr;
+}
+
+const AethPackage* AethCatalog::launcherPackageForThisPlatform() const
+{
+    auto it = launcherPackages.find (aethPlatformKey());
+    return it != launcherPackages.end() ? &it->second : nullptr;
+}
+
+//==============================================================================
+static juce::File cacheDir() { return aethDataDir().getChildFile ("cache"); }
+
+CatalogService::CatalogService() : juce::Thread ("Aeth catalog")
+{
+    loadCache();
+}
+
+CatalogService::~CatalogService()
+{
+    stopTimer();
+    stopThread (8000);
+}
+
+juce::StringArray CatalogService::getCatalogUrls()
+{
+   #if AETH_DEV
+    const auto dev = juce::SystemStats::getEnvironmentVariable ("AETH_CATALOG_URL", {});
+    if (dev.isNotEmpty())
+        return { dev };
+   #endif
+    return { "https://raw.githubusercontent.com/qqwooree/aeth/main/catalog.json",
+             "https://github.com/qqwooree/aeth/releases/latest/download/catalog.json" };
+}
+
+void CatalogService::refresh()
+{
+    if (isThreadRunning())
+        return;
+    {
+        const juce::ScopedLock sl (lock);
+        status = Status::checking;
+    }
+    sendChangeMessage();
+    startThread();
+}
+
+bool CatalogService::refreshNow()
+{
+    return fetchAndVerify();
+}
+
+void CatalogService::setAutoRefreshHours (double hours)
+{
+    if (hours > 0.0) startTimer ((int) (hours * 3600.0 * 1000.0));
+    else stopTimer();
+}
+
+void CatalogService::run()
+{
+    fetchAndVerify();
+    sendChangeMessage();
+}
+
+static bool download (const juce::String& url, juce::MemoryBlock& out, juce::String& error, size_t maxBytes)
+{
+    const juce::URL u (url);
+    if (! AethSecurity::isTrustedUrl (u))
+    {
+        error = "Untrusted address: " + url;
+        return false;
+    }
+    int statusCode = 0;
+    auto stream = u.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                                           .withConnectionTimeoutMs (15000)
+                                           .withNumRedirectsToFollow (5)
+                                           .withStatusCode (&statusCode));
+    if (stream == nullptr || (statusCode != 0 && statusCode != 200))
+    {
+        error = stream == nullptr ? juce::String ("No connection") : "Server answered " + juce::String (statusCode);
+        return false;
+    }
+    out.reset();
+    juce::MemoryOutputStream mo (out, false);
+    char buf[16384];
+    while (! stream->isExhausted())
+    {
+        const int n = stream->read (buf, sizeof (buf));
+        if (n <= 0) break;
+        mo.write (buf, (size_t) n);
+        if (mo.getDataSize() > maxBytes)
+        {
+            error = "Response too large";
+            return false;
+        }
+    }
+    mo.flush();
+    return out.getSize() > 0;
+}
+
+bool CatalogService::fetchAndVerify()
+{
+    juce::String error;
+    for (auto& url : getCatalogUrls())
+    {
+        juce::MemoryBlock json, sig;
+        if (! download (url, json, error, 2 * 1024 * 1024) || ! download (url + ".sig", sig, error, 4096))
+            continue;
+
+        auto r = acceptCatalog (json, sig.toString(), false);
+        if (r.wasOk())
+        {
+            const juce::ScopedLock sl (lock);
+            status = Status::online;
+            lastChecked = juce::Time::getCurrentTime();
+            lastError = {};
+            return true;
+        }
+        error = r.getErrorMessage();
+    }
+
+    const juce::ScopedLock sl (lock);
+    lastError = error;
+    lastChecked = juce::Time::getCurrentTime();
+    status = haveCatalog ? Status::offlineCached : Status::failed;
+    return false;
+}
+
+juce::Result CatalogService::acceptCatalog (const juce::MemoryBlock& json, const juce::String& signature, bool fromCache)
+{
+    if (! AethSecurity::verifySignature (json, signature))
+        return juce::Result::fail ("Catalog signature is not valid - ignored");
+
+    AethCatalog parsed;
+    auto r = AethCatalog::parse (json.toString(), parsed);
+    if (r.failed())
+        return r;
+
+    {
+        const juce::ScopedLock sl (lock);
+        // never go back to an older catalog (replay of an old, vulnerable version)
+        if (haveCatalog && parsed.sequence < catalog.sequence)
+            return juce::Result::fail ("Server sent an older catalog - ignored");
+        catalog = std::move (parsed);
+        haveCatalog = true;
+    }
+
+    if (! fromCache)
+    {
+        cacheDir().createDirectory();
+        cacheDir().getChildFile ("catalog.json").replaceWithData (json.getData(), json.getSize());
+        cacheDir().getChildFile ("catalog.json.sig").replaceWithText (signature);
+    }
+    return juce::Result::ok();
+}
+
+bool CatalogService::loadCache()
+{
+    juce::MemoryBlock json;
+    if (! cacheDir().getChildFile ("catalog.json").loadFileAsData (json))
+        return false;
+    // the cache is verified again: a file edited on disk is not trusted either
+    if (acceptCatalog (json, cacheDir().getChildFile ("catalog.json.sig").loadFileAsString(), true).failed())
+        return false;
+    const juce::ScopedLock sl (lock);
+    status = Status::offlineCached;
+    return true;
+}
+
+AethCatalog CatalogService::getCatalog() const          { const juce::ScopedLock sl (lock); return catalog; }
+bool CatalogService::hasCatalog() const                 { const juce::ScopedLock sl (lock); return haveCatalog; }
+CatalogService::Status CatalogService::getStatus() const { const juce::ScopedLock sl (lock); return status; }
+juce::String CatalogService::getLastError() const       { const juce::ScopedLock sl (lock); return lastError; }
+juce::Time CatalogService::getLastChecked() const       { const juce::ScopedLock sl (lock); return lastChecked; }
+
+juce::File CatalogService::getCachedAsset (const AethPackage& p)
+{
+    if (! p.isValid() || p.size > 8 * 1024 * 1024)
+        return {};
+    const auto f = cacheDir().getChildFile ("assets").getChildFile (p.sha256);
+    if (f.existsAsFile() && AethSecurity::sha256 (f) == p.sha256)
+        return f;
+
+    juce::MemoryBlock data;
+    juce::String error;
+    if (! download (p.url, data, error, (size_t) p.size + 1024) || AethSecurity::sha256 (data) != p.sha256)
+        return {};
+    f.getParentDirectory().createDirectory();
+    f.replaceWithData (data.getData(), data.getSize());
+    return f;
+}

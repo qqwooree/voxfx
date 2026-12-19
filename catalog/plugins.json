@@ -1,0 +1,31 @@
+{
+  "launcher": {
+    "version": "1.1.0",
+    "notes": "Online catalog: new plug-ins and updates arrive without reinstalling Aeth.",
+    "homepage": "https://qqwooree.github.io/aeth/"
+  },
+  "plugins": [
+    {
+      "id": "retake",
+      "name": "Retake",
+      "version": "1.1.0",
+      "category": "Vocal",
+      "released": "2026-12-19",
+      "tagline": "Vocal stutter: I-I-I-I'm, locked to your tempo.",
+      "description": "Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Fade in, ping-pong pan, chorus, phone and backverb. Drag the result back into your playlist.",
+      "changelog": "New light design, factory presets, bypass, level control.",
+      "formats": ["VST3", "AU", "App"]
+    },
+    {
+      "id": "inhale",
+      "name": "Inhale",
+      "version": "1.1.0",
+      "category": "Vocal",
+      "released": "2026-12-19",
+      "tagline": "Reverse reverb riser that breathes into the word.",
+      "description": "A reversed reverb swell that ends exactly on the first syllable. Length synced to the tempo, size, tone, width, tremolo and low cut. Works on instruments too.",
+      "changelog": "New light design, factory presets, bypass, adjustable low cut.",
+      "formats": ["VST3", "AU", "App"]
+    }
+  ]
+}

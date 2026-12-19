@@ -5,68 +5,112 @@ class AethApplication : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "Aeth"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return true; }   // needed for the elevated helper on Windows
+    bool moreThanOneInstanceAllowed() override { return true; }   // the elevated helper on Windows is a second instance
 
     void initialise (const juce::String& commandLine) override
     {
-        // elevated helper mode (Windows UAC): copy / remove one bundle and exit
         int code = 0;
-        if (PluginManager::handleHelperCommand (commandLine, code))
-        {
-            setApplicationReturnValue (code);
-            quit();
-            return;
-        }
+        if (Installer::handleHelperCommand (commandLine, code))
+            return finish (code);
 
-        // --aeth-snapshot <file.png> renders the window to an image (used for testing)
         juce::StringArray args;
         args.addTokens (commandLine, true);
+        args.removeEmptyStrings();
+        for (auto& a : args) a = a.unquoted();
+
+        // --aeth-snapshot <file.png> [library|discover|downloads|settings]  (testing / screenshots)
         if (args[0] == "--aeth-snapshot" && args.size() > 1)
         {
-            MainComponent mc;
+            MainComponent mc (true);
+            if (args[2] == "discover") mc.showPage (MainComponent::Page::discover);
+            if (args[2] == "downloads") mc.showPage (MainComponent::Page::downloads);
+            if (args[2] == "settings") mc.showPage (MainComponent::Page::settings);
             auto img = mc.createComponentSnapshot (mc.getLocalBounds(), true, 2.0f);
-            juce::File out (args[1].unquoted());
+            juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
             out.deleteFile();
             juce::FileOutputStream os (out);
             juce::PNGImageFormat().writeImageToStream (img, os);
-            quit();
+            return finish (0);
+        }
+
+        // --aeth-ui-install <out-prefix>: installs everything through the UI's download queue (testing)
+        if (args[0] == "--aeth-ui-install" && args.size() > 1)
+        {
+            uiTest = std::make_unique<UiInstallTest> (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]).getFullPathName());
             return;
         }
 
-        // --aeth-install-all / --aeth-uninstall-all: silent mode (used by installers and tests)
-        if (args[0] == "--aeth-install-all" || args[0] == "--aeth-uninstall-all")
-        {
-            PluginManager pm;
-            int failed = 0;
-            int formats = 0;
-            for (auto f : PluginManager::getSupportedFormats()) formats |= f;
-            for (auto& p : pm.getPlugins())
-            {
-                const auto r = args[0] == "--aeth-install-all" ? pm.install (p, formats) : pm.uninstall (p);
-                std::cout << p.name << ": " << (r.wasOk() ? juce::String ("ok") : r.getErrorMessage()) << std::endl;
-                if (r.failed()) ++failed;
-            }
-            setApplicationReturnValue (failed);
-            quit();
-            return;
-        }
+        // --aeth-list | --aeth-install <id|all> | --aeth-uninstall-all   (headless, used by tests)
+        if (args[0] == "--aeth-list" || args[0] == "--aeth-install" || args[0] == "--aeth-uninstall-all")
+            return finish (runHeadless (args));
 
         mainWindow = std::make_unique<MainWindow>();
     }
 
-    void shutdown() override { mainWindow = nullptr; }
+    void shutdown() override { uiTest = nullptr; mainWindow = nullptr; }
     void systemRequestedQuit() override { quit(); }
-    void anotherInstanceStarted (const juce::String&) override {}
+    void anotherInstanceStarted (const juce::String&) override
+    {
+        if (mainWindow != nullptr) mainWindow->toFront (true);
+    }
 
 private:
+    void finish (int code)
+    {
+        setApplicationReturnValue (code);
+        quit();
+    }
+
+    static int runHeadless (const juce::StringArray& args)
+    {
+        CatalogService catalogService;
+        Installer installer;
+        if (! catalogService.refreshNow())
+            std::cout << "catalog: " << catalogService.getLastError() << (catalogService.hasCatalog() ? " (using cached copy)" : "") << std::endl;
+        if (! catalogService.hasCatalog())
+            return 2;
+
+        const auto cat = catalogService.getCatalog();
+        std::cout << "catalog #" << cat.sequence << " verified, " << (int) cat.plugins.size() << " plug-in(s), launcher " << cat.launcherVersion << std::endl;
+
+        int failed = 0;
+        if (args[0] == "--aeth-uninstall-all")
+        {
+            for (auto& id : installer.getInstalledIds())
+            {
+                auto r = installer.uninstall (id);
+                std::cout << "uninstall " << id << ": " << (r.wasOk() ? juce::String ("ok") : r.getErrorMessage()) << std::endl;
+                failed += r.failed() ? 1 : 0;
+            }
+            return failed;
+        }
+
+        for (auto& p : cat.plugins)
+        {
+            const auto st = installer.getState (p);
+            const char* names[] = { "not installed", "installed", "update available", "needs newer Aeth", "not for this OS" };
+            std::cout << "  " << p.id << " " << p.version << " - " << names[(int) st] << std::endl;
+
+            if (args[0] == "--aeth-install" && (args[1] == "all" || args[1] == p.id)
+                && (st == Installer::State::notInstalled || st == Installer::State::updateAvailable))
+            {
+                auto r = installer.installPackage (p, *p.packageForThisPlatform(), nullptr, nullptr);
+                std::cout << "    install: " << (r.wasOk() ? juce::String ("ok") : r.getErrorMessage()) << std::endl;
+                failed += r.failed() ? 1 : 0;
+            }
+        }
+        return failed;
+    }
+
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        MainWindow() : DocumentWindow ("Aeth", juce::Colour (0xff06050b), DocumentWindow::allButtons)
+        MainWindow() : DocumentWindow ("Aeth", juce::Colour (0xffe9e9e8), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
-            setResizable (false, false);
+            setResizable (true, false);
+            setResizeLimits (900, 620, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
         }
@@ -74,7 +118,55 @@ private:
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
 
+    struct UiInstallTest : private juce::Timer
+    {
+        explicit UiInstallTest (const juce::String& prefix) : outPrefix (prefix) { startTimer (100); }
+
+        void timerCallback() override
+        {
+            ++ticks;
+            if (! started && ! mc.catalog.plugins.empty() && mc.catalogService.getStatus() == CatalogService::Status::online)
+            {
+                started = true;
+                for (auto& p : mc.listPlugins())
+                    mc.installOrUpdate (p);
+                mc.showPage (MainComponent::Page::downloads);
+                snap ("-progress.png");
+            }
+            if ((started && mc.downloads.getNumActive() == 0) || ticks > 600)
+            {
+                stopTimer();
+                snap ("-downloads.png");
+                mc.showPage (MainComponent::Page::library);
+                snap ("-library.png");
+                int failed = 0;
+                for (auto& j : mc.downloads.getJobs())
+                {
+                    std::cout << j->title << ": " << (j->phase.load() == AethJob::Phase::done ? juce::String ("done") : j->getError()) << std::endl;
+                    failed += j->phase.load() == AethJob::Phase::done ? 0 : 1;
+                }
+                JUCEApplication::getInstance()->setApplicationReturnValue (started ? failed : 99);
+                JUCEApplication::getInstance()->quit();
+            }
+        }
+
+        void snap (const juce::String& suffix)
+        {
+            auto img = mc.createComponentSnapshot (mc.getLocalBounds(), true, 1.0f);
+            juce::File out (outPrefix + suffix);
+            out.deleteFile();
+            juce::FileOutputStream os (out);
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+
+        MainComponent mc;
+        juce::String outPrefix;
+        bool started = false;
+        int ticks = 0;
+    };
+
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<UiInstallTest> uiTest;
 };
 
 START_JUCE_APPLICATION (AethApplication)
