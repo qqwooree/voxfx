@@ -20,7 +20,6 @@ env:
   PUBLIC_REPO: qqwooree/aeth
 
 jobs:
-jobs:
   build:
     strategy:
       fail-fast: false
