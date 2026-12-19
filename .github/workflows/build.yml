@@ -1,0 +1,56 @@
+name: Build plugins
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target VoxStutter_All VoxRiser_All
+
+      - name: Sign (ad-hoc) and package - macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist/VoxFX-macOS
+          for t in VoxStutter VoxRiser; do
+            for p in build/${t}_artefacts/Release/VST3/*.vst3 build/${t}_artefacts/Release/AU/*.component build/${t}_artefacts/Release/Standalone/*.app; do
+              codesign --force --deep -s - "$p"
+              cp -R "$p" dist/VoxFX-macOS/
+            done
+          done
+          cp INSTALL_RU.txt dist/VoxFX-macOS/
+          cd dist && ditto -c -k --keepParent VoxFX-macOS VoxFX-macOS.zip
+
+      - name: Package - Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/VoxFX-Windows
+          for t in VoxStutter VoxRiser; do
+            cp -R build/${t}_artefacts/Release/VST3/*.vst3 dist/VoxFX-Windows/
+            cp build/${t}_artefacts/Release/Standalone/*.exe dist/VoxFX-Windows/
+          done
+          cp INSTALL_RU.txt dist/VoxFX-Windows/
+          cd dist && 7z a -tzip VoxFX-Windows.zip VoxFX-Windows > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoxFX-${{ matrix.name }}
+          path: dist/*.zip

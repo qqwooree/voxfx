@@ -1,0 +1,23 @@
+VoxFX — установка
+==================
+
+macOS
+-----
+1. Скопируй:
+   VoxStutter.vst3, VoxRiser.vst3           ->  ~/Library/Audio/Plug-Ins/VST3/
+   VoxStutter.component, VoxRiser.component ->  ~/Library/Audio/Plug-Ins/Components/
+   (в Finder: Cmd+Shift+G и вставь путь)
+2. Плагины не подписаны сертификатом Apple, поэтому один раз сними карантин
+   (Терминал):
+      xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Vox*.vst3
+      xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Vox*.component
+3. FL Studio: Options -> Manage plugins -> Find installed plugins.
+   Плагины появятся у производителя "VoxFX".
+
+Windows
+-------
+1. Скопируй VoxStutter.vst3 и VoxRiser.vst3 в  C:\Program Files\Common Files\VST3\
+2. FL Studio: Options -> Manage plugins -> Find installed plugins.
+
+Standalone-версии (VoxStutter.app / .exe) работают без DAW: перетащи
+аудиофайл в окно.
