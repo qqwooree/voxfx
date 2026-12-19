@@ -1,27 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>VoxFX @VERSION@</title>
+    <title>Aeth @VERSION@</title>
     <welcome file="welcome.html" mime-type="text/html"/>
-    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <domains enable_localSystem="true"/>
-
     <choices-outline>
-        <line choice="au"/>
-        <line choice="vst3"/>
-        <line choice="app"/>
+        <line choice="aeth"/>
     </choices-outline>
-
-    <choice id="au" title="Audio Unit (AU)" description="VoxStutter и VoxRiser для Logic, GarageBand, FL Studio и других DAW. Папка: /Library/Audio/Plug-Ins/Components">
-        <pkg-ref id="com.voxfx.pkg.au"/>
+    <choice id="aeth" title="Aeth" description="Лаунчер плагинов Aeth (VoxStutter, VoxRiser)">
+        <pkg-ref id="com.aeth.launcher.pkg"/>
     </choice>
-    <choice id="vst3" title="VST3" description="VoxStutter и VoxRiser в формате VST3 (FL Studio, Ableton Live, Cubase, Reaper...). Папка: /Library/Audio/Plug-Ins/VST3">
-        <pkg-ref id="com.voxfx.pkg.vst3"/>
-    </choice>
-    <choice id="app" title="Standalone-приложения" description="VoxStutter.app и VoxRiser.app — работают без DAW. Папка: /Applications">
-        <pkg-ref id="com.voxfx.pkg.app"/>
-    </choice>
-
-    <pkg-ref id="com.voxfx.pkg.au" version="@VERSION@">au.pkg</pkg-ref>
-    <pkg-ref id="com.voxfx.pkg.vst3" version="@VERSION@">vst3.pkg</pkg-ref>
-    <pkg-ref id="com.voxfx.pkg.app" version="@VERSION@">app.pkg</pkg-ref>
+    <pkg-ref id="com.aeth.launcher.pkg" version="@VERSION@">aeth.pkg</pkg-ref>
 </installer-gui-script>

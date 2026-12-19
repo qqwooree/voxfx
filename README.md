@@ -56,8 +56,12 @@ cmake --build build --config Release --target VoxStutter_All VoxRiser_All
 Готовые плагины: `build/VoxStutter_artefacts/Release/{VST3,AU,Standalone}` и то же для `VoxRiser`.
 С `-DVOXFX_COPY_PLUGINS=ON` они сами копируются в системные папки плагинов.
 
-**Установщик:** готовые `.pkg` (macOS) и `Setup.exe` (Windows) лежат в
-[Releases](https://github.com/qqwooree/voxfx/releases/latest). Новый релиз собирается сам при пуше тега `vX.Y.Z`.
+**Установщик — лаунчер Aeth.** Aeth — приложение со всеми плагинами внутри: карточки плагинов,
+кнопки «Установить / Обновить / Удалить», запуск standalone-версий, выбор форматов AU/VST3.
+CI собирает `Aeth-…-macOS-Installer.pkg` и `Aeth-…-Windows-Setup.exe` (Actions → Artifacts).
+Тихий режим: `Aeth --aeth-install-all` / `--aeth-uninstall-all`.
+
+![Aeth](docs/aeth.png)
 
 **Без своей сборки:** залей проект в GitHub — workflow `.github/workflows/build.yml`
 сам соберёт macOS (Universal: Apple Silicon + Intel) и Windows версии,
@@ -81,5 +85,7 @@ cmake -B build -DVOXFX_BUILD_TESTS=ON && cmake --build build --target VoxFXTest
 shared/   общий движок: захват, детекция слов, превью, экспорт/drag, DSP (FDN-реверб, хорус, фильтры), UI
 stutter/  VoxStutter: параметры, рендер статтера, интерфейс
 riser/    VoxRiser: параметры, рендер reverse reverb, интерфейс
+aeth/     лаунчер Aeth (установка/обновление/удаление плагинов)
+installer/ сборка .pkg (macOS) и Setup.exe (Windows)
 tests/    офлайн-тест
 ```

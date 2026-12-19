@@ -36,48 +36,40 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target VoxStutter_All VoxRiser_All
+        run: cmake --build build --config Release --parallel 4 --target VoxStutter_All VoxRiser_All Aeth
 
       # ---------------- macOS ----------------
-      - name: Sign (ad-hoc) - macOS
-        if: runner.os == 'macOS'
-        run: |
-          for t in VoxStutter VoxRiser; do
-            for p in build/${t}_artefacts/Release/VST3/*.vst3 build/${t}_artefacts/Release/AU/*.component build/${t}_artefacts/Release/Standalone/*.app; do
-              codesign --force --deep -s - "$p"
-            done
-          done
-
-      - name: Installer (.pkg) - macOS
+      - name: Aeth.app + installer (.pkg) - macOS
         if: runner.os == 'macOS'
         run: |
           chmod +x installer/macos/build_pkg.sh installer/macos/scripts/postinstall
           installer/macos/build_pkg.sh "$VERSION" build dist
 
-      - name: Zip (manual install) - macOS
+      - name: Zips - macOS
         if: runner.os == 'macOS'
         run: |
-          mkdir -p dist/VoxFX-macOS
+          cd dist
+          ditto -c -k --keepParent Aeth.app "Aeth-$VERSION-macOS-app.zip"
+          mkdir -p VoxFX-plugins
           for t in VoxStutter VoxRiser; do
-            ditto build/${t}_artefacts/Release/VST3/$t.vst3 dist/VoxFX-macOS/$t.vst3
-            ditto build/${t}_artefacts/Release/AU/$t.component dist/VoxFX-macOS/$t.component
-            ditto build/${t}_artefacts/Release/Standalone/$t.app dist/VoxFX-macOS/$t.app
+            ditto Aeth.app/Contents/Resources/Plugins/$t.vst3 VoxFX-plugins/$t.vst3
+            ditto Aeth.app/Contents/Resources/Plugins/$t.component VoxFX-plugins/$t.component
           done
-          cp INSTALL_RU.txt dist/VoxFX-macOS/
-          cd dist && ditto -c -k --keepParent VoxFX-macOS "VoxFX-$VERSION-macOS.zip"
+          cp ../INSTALL_RU.txt VoxFX-plugins/
+          ditto -c -k --keepParent VoxFX-plugins "VoxFX-$VERSION-macOS-plugins-only.zip"
 
       # ---------------- Windows ----------------
       - name: Collect - Windows
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          mkdir -p dist/VoxFX-Windows
+          mkdir -p dist/Aeth/Plugins
+          cp build/Aeth_artefacts/Release/Aeth.exe dist/Aeth/
           for t in VoxStutter VoxRiser; do
-            cp -R build/${t}_artefacts/Release/VST3/$t.vst3 dist/VoxFX-Windows/
-            cp build/${t}_artefacts/Release/Standalone/$t.exe dist/VoxFX-Windows/
+            cp -R build/${t}_artefacts/Release/VST3/$t.vst3 dist/Aeth/Plugins/
+            cp build/${t}_artefacts/Release/Standalone/$t.exe dist/Aeth/Plugins/
           done
-          cp INSTALL_RU.txt dist/VoxFX-Windows/
-          cd dist && 7z a -tzip "VoxFX-$VERSION-Windows.zip" VoxFX-Windows > /dev/null
+          cd dist && 7z a -tzip "Aeth-$VERSION-Windows-portable.zip" Aeth > /dev/null
 
       - name: Installer (Setup.exe) - Windows
         if: runner.os == 'Windows'
@@ -85,36 +77,37 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          $src = Resolve-Path dist\VoxFX-Windows
+          $src = Resolve-Path dist\Aeth
           $out = Resolve-Path dist
-          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$src" "/DOutputDir=$out" installer\windows\VoxFX.iss
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$src" "/DOutputDir=$out" installer\windows\Aeth.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test - Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # silent install of the plug-ins through the launcher (runner is admin)
+          $p = Start-Process -FilePath dist\Aeth\Aeth.exe -ArgumentList "--aeth-install-all" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Get-ChildItem "$env:CommonProgramW6432\VST3" | Where-Object Name -like "Vox*"
+          if (!(Test-Path "$env:CommonProgramW6432\VST3\VoxStutter.vst3")) { exit 1 }
+          if (!(Test-Path "$env:CommonProgramW6432\VST3\VoxRiser.vst3")) { exit 1 }
+
+      - name: Smoke test - macOS
+        if: runner.os == 'macOS'
+        run: |
+          dist/Aeth.app/Contents/MacOS/Aeth --aeth-install-all
+          ls -la ~/Library/Audio/Plug-Ins/VST3 ~/Library/Audio/Plug-Ins/Components | grep Vox
+          test -d ~/Library/Audio/Plug-Ins/VST3/VoxStutter.vst3
+          test -d ~/Library/Audio/Plug-Ins/Components/VoxRiser.component
+          codesign --verify --deep ~/Library/Audio/Plug-Ins/Components/VoxRiser.component
+          dist/Aeth.app/Contents/MacOS/Aeth --aeth-uninstall-all
+          test ! -e ~/Library/Audio/Plug-Ins/VST3/VoxStutter.vst3
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VoxFX-${{ matrix.name }}
+          name: Aeth-${{ matrix.name }}
           path: |
             dist/*.pkg
             dist/*.exe
             dist/*.zip
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls -la artifacts
-          gh release create "$GITHUB_REF_NAME" artifacts/* \
-            --title "VoxFX ${GITHUB_REF_NAME#v}" \
-            --notes-file installer/RELEASE_NOTES_RU.md

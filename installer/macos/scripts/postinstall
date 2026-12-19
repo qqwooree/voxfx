@@ -1,4 +1,7 @@
 #!/bin/bash
-# Make macOS rescan Audio Units so the new plug-ins show up without a reboot.
-killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+# Open Aeth for the logged-in user right after installation.
+USER_NAME="$(stat -f%Su /dev/console 2>/dev/null || true)"
+if [ -n "$USER_NAME" ] && [ "$USER_NAME" != "root" ]; then
+    sudo -u "$USER_NAME" /usr/bin/open -a "/Applications/Aeth.app" >/dev/null 2>&1 || true
+fi
 exit 0
