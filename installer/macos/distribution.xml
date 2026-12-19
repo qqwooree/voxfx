@@ -7,7 +7,7 @@
     <choices-outline>
         <line choice="aeth"/>
     </choices-outline>
-    <choice id="aeth" title="Aeth" description="Лаунчер плагинов Aeth (Retake, Inhale)">
+    <choice id="aeth" title="Aeth" description="Aeth plug-in launcher">
         <pkg-ref id="com.aeth.launcher.pkg"/>
     </choice>
     <pkg-ref id="com.aeth.launcher.pkg" version="@VERSION@">aeth.pkg</pkg-ref>

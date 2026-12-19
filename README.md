@@ -1,91 +1,57 @@
-# VoxFX — Retake + Inhale
+# Aeth — Retake + Inhale
 
-![Retake](docs/voxstutter.png) ![Inhale](docs/voxriser.png)
+![Aeth](docs/aeth.png)
 
-Два аудиоплагина (VST3 / AU / Standalone) для быстрой обработки вокала прямо в DAW:
+Вокальные плагины (VST3 / AU / Standalone) и лаунчер **Aeth**, который их ставит и обновляет.
 
 | Плагин | Что делает |
 |---|---|
-| **Retake** | Вокальный статтер: повторяет начало выбранного слова N раз в темп («I-I-I-I'm»), потом проигрывает всё слово. Эффекты Chorus / Phone / Backverb. |
-| **Inhale** | Reverse reverb (райзер): переворачивает слово, пропускает через длинный реверб, переворачивает обратно и обрезает в длину в долях/тактах. Нарастание заканчивается ровно там, где начинается слово. |
+| **Retake** | Вокальный статтер: повторяет начало выбранного слова N раз в темп («I-I-I-I'm»), потом всё слово. Fade In, Pan, Level, эффекты Chorus / Phone / Backverb, пресеты. |
+| **Inhale** | Reverse reverb райзер: перевёрнутый реверб нарастает и заканчивается ровно на начале слова. Length в долях/тактах, Size, Tone, Width, Tremolo, Low Cut, пресеты. |
+
+<p><img src="docs/retake.png" width="49%"> <img src="docs/inhale.png" width="49%"></p>
+
+**Скачать:** https://qqwooree.github.io/aeth/ (или https://github.com/qqwooree/aeth/releases/latest).
+Как выпускать обновления и добавлять плагины — в [PUBLISHING.md](PUBLISHING.md).
 
 ## Как пользоваться (FL Studio и любая DAW)
 
-1. Вставь плагин в микшер на дорожку с вокалом.
-2. Нажми **CAPTURE** и запусти воспроизведение в DAW — плагин записывает то, что играет на дорожке.
-   Захват останавливается сам, когда DAW остановится (или нажми кнопку ещё раз).
-   Можно просто **перетащить аудиофайл** в окно плагина (или ⚙ → Load audio file).
-3. Плагин сам найдёт слова. Выбери слово: стрелки `<` `>`, клик по слову на волне,
-   или выдели любой кусок мышкой (края рамки двигаются).
-4. **PLAY WORD / PLAY** — послушать слово, **PREVIEW** — послушать результат.
-5. **DRAG TO DAW** — потяни кнопку в плейлист: туда упадёт готовый WAV.
-   Клик по кнопке сохраняет WAV в `Музыка/Aeth Renders` и открывает папку.
+1. Вставь плагин на дорожку с вокалом.
+2. Нажми **CAPTURE** и запусти DAW — плагин записывает то, что играет на дорожке, и сам останавливается
+   вместе с DAW. Или просто **перетащи аудиофайл** в окно (или ⚙ → Load audio file).
+3. Плагин сам находит слова: `<` `>` под волной, клик по слову или выдели кусок мышкой.
+4. **PLAY** — слово, **PREVIEW** — результат. **SRC / OUT** — что показывать на волне.
+5. **DRAG AUDIO** — потяни в плейлист, туда упадёт готовый WAV (клик — сохранить в `Музыка/Aeth Renders`).
 
-Темп и размер берутся из DAW автоматически (двойной клик по BPM — ввести свой;
-⚙ → Sync tempo to DAW — вернуть синхронизацию).
+Темп и размер берутся из DAW (двойной клик по BPM — свой темп). Пресеты — меню справа вверху,
+⏻ — bypass. Записанный звук сохраняется вместе с проектом.
 
-### Retake — параметры
-- **Repeats** — 2…16 повторов, **Rate** — 1/4 … 1/32 (включая триоли).
-- **Fade In** — повторы нарастают по громкости к целому слову.
-- **Pan** — повторы прыгают лево/право (поворот влево/вправо — с какой стороны начать).
-- **Output** — уровень.
-- **Chorus** (Depth, Mix), **Phone** — телефонный фильтр (Tone, Mix),
-  **Backverb** — reverse-reverb нарастание перед статтером (Size, Mix; добавляет пре-ролл ½–2 доли).
+## Aeth — лаунчер
 
-### Inhale — параметры
-- **Source** — Vocal / Instrument (разная настройка реверба).
-- **Length** — ½ доли … 4 такта. **Size**, **Tone** (темнее/ярче), **Width** (стерео).
-- **Tremolo** — глубина + синхронная скорость + вкл/выкл. **Low Cut** — срез низа.
-- **Output** — уровень. ⚙ → «Include the word in the exported clip» — экспорт райзер + слово.
-
-Звук захвата/файла сохраняется вместе с проектом DAW.
+- Список плагинов приходит из онлайн-каталога (`catalog.json` в публичном репозитории `qqwooree/aeth`),
+  поэтому **новые плагины и обновления появляются без переустановки Aeth**: вкладки Library / Discover,
+  бейджи NEW и UPDATE, кнопки Install / Update / Open, «Update all», автообновление в Settings.
+- **Безопасность:** каталог подписан Ed25519 (публичный ключ вшит в Aeth, приватный — только в секрете CI),
+  каждый файл проверяется по размеру и SHA-256 до установки, загрузка только по HTTPS с github.com,
+  каталог старее уже виденного отклоняется, архивы распаковываются во временную папку с проверкой путей.
+- Куда ставит: macOS — `~/Library/Audio/Plug-Ins/{VST3,Components}` и `~/Applications/Aeth`;
+  Windows — `C:\Program Files\Common Files\VST3\Aeth` и `%LOCALAPPDATA%\Programs\Aeth`.
 
 ## Сборка
 
-Нужны CMake ≥ 3.22 и компилятор C++17 (Xcode на Mac, Visual Studio 2022 на Windows).
-JUCE 8 скачивается автоматически.
+Нужны CMake ≥ 3.22 и C++17 (Xcode / Visual Studio 2022). JUCE 8 скачивается сам.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
 ```bash
-cmake --build build --config Release --target Retake_All Inhale_All
+cmake --build build --config Release --target Retake_All Inhale_All Aeth
 ```
 
-Готовые плагины: `build/Retake_artefacts/Release/{VST3,AU,Standalone}` и то же для `Inhale`.
-С `-DVOXFX_COPY_PLUGINS=ON` они сами копируются в системные папки плагинов.
+Версии плагинов и Aeth берутся из `catalog/plugins.json`. Тест рендера и снимки интерфейса:
+`-DVOXFX_BUILD_TESTS=ON`, цель `VoxFXTest`. Разработческая сборка Aeth с локальным каталогом: `-DAETH_DEV=ON`.
 
-**Установщик — лаунчер Aeth.** Aeth — приложение со всеми плагинами внутри: карточки плагинов,
-кнопки «Установить / Обновить / Удалить», запуск standalone-версий, выбор форматов AU/VST3.
-CI собирает `Aeth-…-macOS-Installer.pkg` и `Aeth-…-Windows-Setup.exe` (Actions → Artifacts).
-Тихий режим: `Aeth --aeth-install-all` / `--aeth-uninstall-all`.
-
-![Aeth](docs/aeth.png)
-
-**Без своей сборки:** залей проект в GitHub — workflow `.github/workflows/build.yml`
-сам соберёт macOS (Universal: Apple Silicon + Intel) и Windows версии,
-архивы будут во вкладке *Actions → последний запуск → Artifacts*. Установка — `INSTALL_RU.txt`.
-
-### Тест
-
-```bash
-cmake -B build -DVOXFX_BUILD_TESTS=ON && cmake --build build --target VoxFXTest
-```
-
-```bash
-./build/VoxFXTest_artefacts/Release/VoxFXTest vocal.wav out/
-```
-
-Рендерит оба эффекта в WAV, проверяет захват, сохранение/загрузку состояния и снимает скриншоты UI.
-
-## Структура
-
-```
-shared/   общий движок: захват, детекция слов, превью, экспорт/drag, DSP (FDN-реверб, хорус, фильтры), UI
-retake/  Retake: параметры, рендер статтера, интерфейс
-inhale/    Inhale: параметры, рендер reverse reverb, интерфейс
-aeth/     лаунчер Aeth (установка/обновление/удаление плагинов)
-installer/ сборка .pkg (macOS) и Setup.exe (Windows)
-tests/    офлайн-тест
-```
+CI (`.github/workflows/build.yml`) на каждый push собирает всё на macOS и Windows, упаковывает каждый
+плагин отдельно, собирает установщики Aeth и прогоняет настоящую установку из локального подписанного
+каталога. Публикация — см. [PUBLISHING.md](PUBLISHING.md).

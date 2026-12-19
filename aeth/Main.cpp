@@ -65,7 +65,8 @@ private:
     {
         CatalogService catalogService;
         Installer installer;
-        if (! catalogService.refreshNow())
+        const bool fresh = catalogService.refreshNow();   // exit code 3 when the online check failed
+        if (! fresh)
             std::cout << "catalog: " << catalogService.getLastError() << (catalogService.hasCatalog() ? " (using cached copy)" : "") << std::endl;
         if (! catalogService.hasCatalog())
             return 2;
@@ -82,7 +83,7 @@ private:
                 std::cout << "uninstall " << id << ": " << (r.wasOk() ? juce::String ("ok") : r.getErrorMessage()) << std::endl;
                 failed += r.failed() ? 1 : 0;
             }
-            return failed;
+            return failed > 0 ? 1 : (fresh ? 0 : 3);
         }
 
         for (auto& p : cat.plugins)
@@ -99,7 +100,7 @@ private:
                 failed += r.failed() ? 1 : 0;
             }
         }
-        return failed;
+        return failed > 0 ? 1 : (fresh ? 0 : 3);
     }
 
     class MainWindow : public juce::DocumentWindow

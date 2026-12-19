@@ -1,11 +1,25 @@
-name: Build plugins
+name: Build and publish
+
+# Every push builds everything and runs the install test on macOS and Windows.
+# Publishing (new release + signed catalog in the public "aeth" repo) happens when
+#   * a push to main changes catalog/plugins.json (you bumped a version or added a plug-in), or
+#   * you run this workflow by hand with "publish" ticked.
+# It needs two repository secrets: AETH_SIGNING_KEY and AETH_PUBLISH_TOKEN (see PUBLISHING.md).
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the Aeth catalog"
+        type: boolean
+        default: false
 
+env:
+  PUBLIC_REPO: qqwooree/aeth
+
+jobs:
 jobs:
   build:
     strategy:
@@ -21,88 +35,119 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Versions
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            v="${GITHUB_REF#refs/tags/v}"
-          else
-            v="$(sed -n 's/^project(VoxFX VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
-          fi
-          echo "VERSION=$v" >> "$GITHUB_ENV"
-          echo "Version: $v"
+          python - <<'EOF' >> "$GITHUB_ENV"
+          import json
+          d = json.load(open("catalog/plugins.json"))
+          print("AETH_VERSION=" + d["launcher"]["version"])
+          print("PLUGINS=" + " ".join(f"{p['name']}:{p['version']}" for p in d["plugins"]))
+          EOF
+          cat "$GITHUB_ENV"
 
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Retake_All Inhale_All Aeth
+        shell: bash
+        run: |
+          targets="Aeth"
+          for p in $PLUGINS; do targets="$targets ${p%%:*}_All"; done
+          cmake --build build --config Release --parallel 4 --target $targets
 
-      # ---------------- macOS ----------------
-      - name: Aeth.app + installer (.pkg) - macOS
+      - name: Package plug-ins
+        shell: bash
+        run: |
+          for p in $PLUGINS; do tools/package_plugin.sh "${p%%:*}" "${p##*:}" build dist; done
+          for f in catalog/thumbs/*.jpg; do cp "$f" "dist/$(basename "$f" .jpg)-thumb.jpg"; done
+          ls -la dist
+
+      # ---------------- launcher installers ----------------
+      - name: Aeth installer - macOS
         if: runner.os == 'macOS'
         run: |
           chmod +x installer/macos/build_pkg.sh installer/macos/scripts/postinstall
-          installer/macos/build_pkg.sh "$VERSION" build dist
+          installer/macos/build_pkg.sh "$AETH_VERSION" build dist
 
-      - name: Zips - macOS
-        if: runner.os == 'macOS'
-        run: |
-          cd dist
-          ditto -c -k --keepParent Aeth.app "Aeth-$VERSION-macOS-app.zip"
-          mkdir -p VoxFX-plugins
-          for t in Retake Inhale; do
-            ditto Aeth.app/Contents/Resources/Plugins/$t.vst3 VoxFX-plugins/$t.vst3
-            ditto Aeth.app/Contents/Resources/Plugins/$t.component VoxFX-plugins/$t.component
-          done
-          cp ../INSTALL_RU.txt VoxFX-plugins/
-          ditto -c -k --keepParent VoxFX-plugins "VoxFX-$VERSION-macOS-plugins-only.zip"
-
-      # ---------------- Windows ----------------
-      - name: Collect - Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          mkdir -p dist/Aeth/Plugins
-          cp build/Aeth_artefacts/Release/Aeth.exe dist/Aeth/
-          for t in Retake Inhale; do
-            cp -R build/${t}_artefacts/Release/VST3/$t.vst3 dist/Aeth/Plugins/
-            cp build/${t}_artefacts/Release/Standalone/$t.exe dist/Aeth/Plugins/
-          done
-          cd dist && 7z a -tzip "Aeth-$VERSION-Windows-portable.zip" Aeth > /dev/null
-
-      - name: Installer (Setup.exe) - Windows
+      - name: Aeth installer - Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force dist\Aeth | Out-Null
+          Copy-Item build\Aeth_artefacts\Release\Aeth.exe dist\Aeth\
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; }
           $src = Resolve-Path dist\Aeth
           $out = Resolve-Path dist
-          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$src" "/DOutputDir=$out" installer\windows\Aeth.iss
+          & $iscc "/DAppVersion=$env:AETH_VERSION" "/DSourceDir=$src" "/DOutputDir=$out" installer\windows\Aeth.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -Recurse dist\Aeth
 
-      - name: Smoke test - Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
+      # ---------------- end-to-end install test ----------------
+      # A developer build of Aeth installs every package from a local catalog signed
+      # with a throw-away key (release builds only trust the real Aeth key).
+      - name: Install test (developer build + local catalog)
+        shell: bash
         run: |
-          # silent install of the plug-ins through the launcher (runner is admin)
-          $p = Start-Process -FilePath dist\Aeth\Aeth.exe -ArgumentList "--aeth-install-all" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { exit 1 }
-          Get-ChildItem "$env:CommonProgramW6432\VST3" | Where-Object Name -like "Vox*"
-          if (!(Test-Path "$env:CommonProgramW6432\VST3\Retake.vst3")) { exit 1 }
-          if (!(Test-Path "$env:CommonProgramW6432\VST3\Inhale.vst3")) { exit 1 }
+          cmake -B build-dev -DCMAKE_BUILD_TYPE=Release -DAETH_DEV=ON > /dev/null
+          cmake --build build-dev --config Release --parallel 4 --target Aeth
+          python -m pip install --quiet cryptography
+          python - <<'EOF'
+          import base64
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          from cryptography.hazmat.primitives import serialization as s
+          k = Ed25519PrivateKey.generate()
+          open("test.key", "w").write(base64.b64encode(k.private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption())).decode())
+          open("test.pub", "w").write(base64.b64encode(k.public_key().public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)).decode())
+          EOF
+          python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8765 --out dist/catalog.json
+          AETH_SIGNING_KEY="$(cat test.key)" python tools/sign_catalog.py dist/catalog.json test.pub
+          (cd dist && python -m http.server 8765 --bind 127.0.0.1 > ../server.log 2>&1 &)
+          sleep 2
 
-      - name: Smoke test - macOS
-        if: runner.os == 'macOS'
-        run: |
-          dist/Aeth.app/Contents/MacOS/Aeth --aeth-install-all
-          ls -la ~/Library/Audio/Plug-Ins/VST3 ~/Library/Audio/Plug-Ins/Components | grep Vox
-          test -d ~/Library/Audio/Plug-Ins/VST3/Retake.vst3
-          test -d ~/Library/Audio/Plug-Ins/Components/Inhale.component
-          codesign --verify --deep ~/Library/Audio/Plug-Ins/Components/Inhale.component
-          dist/Aeth.app/Contents/MacOS/Aeth --aeth-uninstall-all
-          test ! -e ~/Library/Audio/Plug-Ins/VST3/Retake.vst3
+          export AETH_CATALOG_URL=http://127.0.0.1:8765/catalog.json AETH_DEV_PUBLIC_KEY="$(cat test.pub)"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            AETH=build-dev/Aeth_artefacts/Release/Aeth.app/Contents/MacOS/Aeth
+            "$AETH" --aeth-install all
+            for p in $PLUGINS; do
+              n="${p%%:*}"
+              test -d ~/Library/Audio/Plug-Ins/VST3/$n.vst3
+              test -d ~/Library/Audio/Plug-Ins/Components/$n.component
+              test -d ~/Applications/Aeth/$n.app
+              codesign --verify --deep ~/Library/Audio/Plug-Ins/Components/$n.component
+            done
+          else
+            AETH=build-dev/Aeth_artefacts/Release/Aeth.exe
+            "$AETH" --aeth-install all | cat
+            VST3="$(cygpath -u "$CommonProgramW6432")/VST3/Aeth"
+            APPS="$(cygpath -u "$LOCALAPPDATA")/Programs/Aeth"
+            ls -la "$VST3" "$APPS"
+            for p in $PLUGINS; do
+              n="${p%%:*}"
+              test -d "$VST3/$n.vst3"
+              test -f "$APPS/$n.exe"
+            done
+          fi
+          "$AETH" --aeth-list | cat
+
+          # a catalog that was changed after signing must be refused (exit code 3 = online check failed)
+          sed -i.bak 's/"tagline": "/"tagline": "x/' dist/catalog.json
+          set +e; "$AETH" --aeth-list | cat; code=${PIPESTATUS[0]}; set -e
+          if [ "$code" = "3" ]; then echo "tampered catalog refused: ok"; else echo "tampered catalog was accepted ($code)"; exit 1; fi
+          mv dist/catalog.json.bak dist/catalog.json
+
+          "$AETH" --aeth-uninstall-all | cat
+          for p in $PLUGINS; do
+            n="${p%%:*}"
+            test ! -e ~/Library/Audio/Plug-Ins/VST3/$n.vst3
+            test ! -e "${VST3:-/nonexistent}/$n.vst3"
+          done
+          rm -f dist/catalog.json dist/catalog.json.sig test.key test.pub
 
       - uses: actions/upload-artifact@v4
         with:
@@ -111,3 +156,103 @@ jobs:
             dist/*.pkg
             dist/*.exe
             dist/*.zip
+            dist/*.jpg
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Should this run publish?
+        id: decide
+        env:
+          HAS_KEY: ${{ secrets.AETH_SIGNING_KEY != '' }}
+          HAS_TOKEN: ${{ secrets.AETH_PUBLISH_TOKEN != '' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          go=false
+          if [ "$MANUAL" = "true" ]; then go=true; fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null | grep -qx "catalog/plugins.json"; then go=true; fi
+          if [ "$go" = "true" ] && { [ "$HAS_KEY" != "true" ] || [ "$HAS_TOKEN" != "true" ]; }; then
+            echo "::warning::Not published: add the AETH_SIGNING_KEY and AETH_PUBLISH_TOKEN secrets (see PUBLISHING.md)"
+            go=false
+          fi
+          echo "publish=$go" >> "$GITHUB_OUTPUT"
+          echo "publish: $go"
+
+      - uses: actions/download-artifact@v4
+        if: steps.decide.outputs.publish == 'true'
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check out the public repo
+        if: steps.decide.outputs.publish == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PUBLIC_REPO }}
+          token: ${{ secrets.AETH_PUBLISH_TOKEN }}
+          path: public
+
+      - name: Make and sign the catalog
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          AETH_SIGNING_KEY: ${{ secrets.AETH_SIGNING_KEY }}
+        run: |
+          python3 -m pip install --quiet cryptography
+          TAG="r${GITHUB_RUN_NUMBER}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          BASE="https://github.com/$PUBLIC_REPO/releases/download/$TAG"
+          prev=""
+          [ -f public/catalog.json ] && prev=public/catalog.json
+          python3 tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url "$BASE" \
+                  ${prev:+--previous "$prev"} --out public/catalog.json
+          python3 tools/sign_catalog.py public/catalog.json aeth/aeth-public-key.txt
+
+          # upload only what the catalog points at in this release, plus stable-named installers
+          mkdir upload
+          python3 - "$BASE" <<'EOF'
+          import json, os, shutil, sys
+          base = sys.argv[1] + "/"
+          c = json.load(open("public/catalog.json"))
+          urls = [p["url"] for p in c["launcher"].get("packages", {}).values()]
+          for pl in c["plugins"]:
+              urls += [p["url"] for p in pl.get("packages", {}).values()]
+              if "thumb" in pl: urls.append(pl["thumb"]["url"])
+          for u in urls:
+              if u.startswith(base):
+                  shutil.copy(os.path.join("dist", u[len(base):]), "upload/")
+          EOF
+          v=$(python3 -c "import json;print(json.load(open('catalog/plugins.json'))['launcher']['version'])")
+          cp "dist/Aeth-$v-macOS.pkg" upload/Aeth-macOS.pkg
+          cp "dist/Aeth-$v-Windows-Setup.exe" upload/Aeth-Windows-Setup.exe
+          cp public/catalog.json public/catalog.json.sig upload/
+          ls -la upload
+
+      - name: Release + catalog + website
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AETH_PUBLISH_TOKEN }}
+        run: |
+          python3 - > notes.md <<'EOF'
+          import json
+          d = json.load(open("catalog/plugins.json"))
+          print("Download **Aeth** below (Aeth-macOS.pkg or Aeth-Windows-Setup.exe). Plug-ins install from inside Aeth.\n")
+          for p in d["plugins"]:
+              print(f"- **{p['name']} {p['version']}** - {p.get('changelog') or p['tagline']}")
+          EOF
+          gh release create "$TAG" upload/* --repo "$PUBLIC_REPO" --title "Aeth update $TAG" --notes-file notes.md --latest
+
+          # files appear in the release first, then the catalog that points at them
+          cp -R site/. public/
+          cd public
+          git config user.name "Aeth release"
+          git config user.email "aeth-release@users.noreply.github.com"
+          git add -A
+          git commit -m "Catalog $TAG"
+          git push

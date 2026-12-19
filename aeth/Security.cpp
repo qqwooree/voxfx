@@ -50,7 +50,14 @@ bool verifySignature (const juce::MemoryBlock& message, const juce::String& sign
     if (! juce::Base64::convertFromBase64 (sig, signatureBase64.trim()) || sig.getDataSize() != 64)
         return false;
 
-    for (auto* keyText : releaseKeys)
+    juce::StringArray keys;
+    for (auto* k : releaseKeys)
+        keys.add (k);
+    if (devModeEnabled())   // developer / CI test builds only: throw-away test key
+        keys.addIfNotAlreadyThere (juce::SystemStats::getEnvironmentVariable ("AETH_DEV_PUBLIC_KEY", {}));
+    keys.removeEmptyStrings();
+
+    for (auto& keyText : keys)
     {
         juce::MemoryOutputStream key;
         if (! juce::Base64::convertFromBase64 (key, keyText) || key.getDataSize() != 32)

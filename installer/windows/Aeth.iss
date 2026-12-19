@@ -1,8 +1,9 @@
-﻿; Inno Setup script for the Aeth launcher (with Retake / Inhale inside).
-;   iscc /DAppVersion=1.0.0 /DSourceDir=<folder with Aeth.exe and Plugins\> /DOutputDir=<out> Aeth.iss
+; Inno Setup script for the Aeth launcher. The plug-ins are not inside:
+; Aeth downloads them from the signed online catalog.
+;   iscc /DAppVersion=1.1.0 /DSourceDir=<folder with Aeth.exe> /DOutputDir=<out> Aeth.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\Aeth"
@@ -31,29 +32,25 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+RestartApplications=no
 
 [Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[CustomMessages]
-russian.InstallPlugins=Сразу установить плагины VST3 (Retake, Inhale)
-english.InstallPlugins=Install the VST3 plug-ins now (Retake, Inhale)
-russian.InstallingPlugins=Установка плагинов...
-english.InstallingPlugins=Installing plug-ins...
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
-Name: "plugins"; Description: "{cm:InstallPlugins}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Dirs]
+; Aeth installs and updates plug-ins here without asking for admin rights each time
+Name: "{commoncf64}\VST3\Aeth"; Permissions: users-modify
 
 [Files]
 Source: "{#SourceDir}\Aeth.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\Plugins\*"; DestDir: "{app}\Plugins"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Aeth"; Filename: "{app}\Aeth.exe"
 Name: "{autodesktop}\Aeth"; Filename: "{app}\Aeth.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Aeth.exe"; Parameters: "--aeth-install-all"; StatusMsg: "{cm:InstallingPlugins}"; Tasks: plugins; Flags: runhidden waituntilterminated
-Filename: "{app}\Aeth.exe"; Description: "{cm:LaunchProgram,Aeth}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Aeth.exe"; Description: "{cm:LaunchProgram,Aeth}"; Flags: nowait postinstall

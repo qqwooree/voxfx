@@ -12,9 +12,14 @@
       "category": "Vocal",
       "released": "2026-12-19",
       "tagline": "Vocal stutter: I-I-I-I'm, locked to your tempo.",
+      "tagline_ru": "Вокальный статтер: I-I-I-I'm точно в темп бита.",
       "description": "Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Fade in, ping-pong pan, chorus, phone and backverb. Drag the result back into your playlist.",
       "changelog": "New light design, factory presets, bypass, level control.",
-      "formats": ["VST3", "AU", "App"]
+      "formats": [
+        "VST3",
+        "AU",
+        "App"
+      ]
     },
     {
       "id": "inhale",
@@ -23,9 +28,14 @@
       "category": "Vocal",
       "released": "2026-12-19",
       "tagline": "Reverse reverb riser that breathes into the word.",
+      "tagline_ru": "Перевёрнутый реверб, который «вдыхает» прямо в слово.",
       "description": "A reversed reverb swell that ends exactly on the first syllable. Length synced to the tempo, size, tone, width, tremolo and low cut. Works on instruments too.",
       "changelog": "New light design, factory presets, bypass, adjustable low cut.",
-      "formats": ["VST3", "AU", "App"]
+      "formats": [
+        "VST3",
+        "AU",
+        "App"
+      ]
     }
   ]
 }

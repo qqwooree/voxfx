@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aeth — vocal plug-ins: Retake & Inhale</title>
+<meta name="description" content="Free vocal plug-ins by Aeth: Retake (vocal stutter) and Inhale (reverse reverb riser). One launcher, automatic updates.">
+<link rel="icon" href="favicon.png">
+<style>
+  :root { --bg:#e9e9e8; --panel:#f2f2f1; --band:#dfdfdd; --ink:#1b1b1b; --soft:#5f5f5d; --line:#c9c9c6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 16px/1.5 -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif; }
+  a { color:inherit; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:28px 0; }
+  .logo { display:flex; align-items:center; gap:12px; font-weight:700; letter-spacing:.3em; font-size:20px; text-decoration:none; }
+  .logo img { width:36px; height:36px; }
+  .lang button { background:none; border:1px solid var(--line); border-radius:16px; padding:4px 12px; margin-left:6px; cursor:pointer; color:var(--soft); font:inherit; font-size:13px; }
+  .lang button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .hero { padding:56px 0 40px; position:relative; }
+  .hero::before { content:""; position:absolute; right:-80px; top:-60px; width:520px; height:360px; background:radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0)); z-index:-1; }
+  h1 { font-size:clamp(40px, 7vw, 76px); line-height:1.02; margin:0 0 18px; letter-spacing:-.02em; }
+  .sub { font-size:20px; color:var(--soft); max-width:640px; margin:0 0 34px; }
+  .buttons { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .btn { display:inline-flex; align-items:center; gap:10px; padding:15px 26px; border-radius:10px; font-weight:700; letter-spacing:.06em; text-decoration:none; border:1px solid var(--ink); }
+  .btn.primary { background:var(--ink); color:#fff; }
+  .btn.ghost { color:var(--ink); background:transparent; }
+  .btn svg { width:18px; height:18px; }
+  .note { color:var(--soft); font-size:14px; margin-top:14px; }
+  section { padding:48px 0; border-top:1px solid var(--line); }
+  h2 { font-size:30px; margin:0 0 8px; }
+  .muted { color:var(--soft); margin:0 0 28px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:22px; }
+  .card { background:rgba(255,255,255,.92); border:1px solid rgba(201,201,198,.6); border-radius:14px; padding:10px; box-shadow:0 6px 18px rgba(0,0,0,.06); }
+  .card img { width:100%; aspect-ratio:1.66; object-fit:cover; border-radius:10px; background:var(--band); display:block; }
+  .card .body { padding:14px 10px 10px; }
+  .card h3 { margin:0; font-size:21px; }
+  .card p { margin:4px 0 10px; color:var(--soft); }
+  .card .meta { font: 12px/1 ui-monospace, Menlo, Consolas, monospace; color:var(--soft); }
+  .steps { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:22px; counter-reset:s; }
+  .step { background:var(--panel); border-radius:12px; padding:22px; }
+  .step::before { counter-increment:s; content:counter(s); display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--ink); color:#fff; font-weight:700; margin-bottom:10px; }
+  .step h3 { margin:0 0 6px; font-size:17px; }
+  .step p { margin:0; color:var(--soft); font-size:15px; }
+  details { background:var(--panel); border-radius:12px; padding:16px 20px; margin-bottom:12px; }
+  summary { cursor:pointer; font-weight:700; }
+  details p, details li { color:var(--soft); }
+  .safe { display:flex; gap:14px; align-items:flex-start; background:#fff; border-radius:12px; padding:20px; }
+  .safe svg { flex:none; width:26px; height:26px; }
+  footer { padding:36px 0 60px; color:var(--soft); font-size:14px; border-top:1px solid var(--line); }
+  [data-lang] { display:none; }
+  html[lang=ru] [data-lang=ru], html[lang=en] [data-lang=en] { display:revert; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="#"><img src="aeth-icon.png" alt="">AETH</a>
+    <div class="lang"><button id="ru">RU</button><button id="en">EN</button></div>
+  </header>
+
+  <div class="hero">
+    <h1 data-lang="en">Your sound.<br>Your space.</h1>
+    <h1 data-lang="ru">Твой звук.<br>Твоё пространство.</h1>
+    <p class="sub" data-lang="en">Vocal plug-ins by Aeth. Stutter a word in time with your beat, or make a reversed reverb breathe right into it. One app installs everything and keeps it up to date.</p>
+    <p class="sub" data-lang="ru">Вокальные плагины Aeth. Заикание слова точно в темп бита или перевёрнутый реверб, который «вдыхает» прямо в слово. Одно приложение ставит всё и само обновляет.</p>
+    <div class="buttons">
+      <a class="btn primary" id="dl-main" href="https://github.com/qqwooree/aeth/releases/latest/download/Aeth-macOS.pkg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>
+        <span id="dl-main-text">Download for macOS</span></a>
+      <a class="btn ghost" id="dl-other" href="https://github.com/qqwooree/aeth/releases/latest/download/Aeth-Windows-Setup.exe"><span id="dl-other-text">Windows</span></a>
+    </div>
+    <p class="note" data-lang="en">Free · macOS 10.13+ (Apple Silicon & Intel) · Windows 10/11 · VST3, AU and standalone app</p>
+    <p class="note" data-lang="ru">Бесплатно · macOS 10.13+ (Apple Silicon и Intel) · Windows 10/11 · VST3, AU и отдельное приложение</p>
+  </div>
+
+  <section>
+    <h2 data-lang="en">The plug-ins</h2><h2 data-lang="ru">Плагины</h2>
+    <p class="muted" data-lang="en">New ones appear in Aeth by themselves — no reinstall.</p>
+    <p class="muted" data-lang="ru">Новые появляются в Aeth сами — переустанавливать ничего не нужно.</p>
+    <div class="grid" id="plugins">
+      <div class="card"><div class="body"><h3>Retake</h3><p>Vocal stutter: I-I-I-I'm, locked to your tempo.</p></div></div>
+      <div class="card"><div class="body"><h3>Inhale</h3><p>Reverse reverb riser that breathes into the word.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-lang="en">Three steps</h2><h2 data-lang="ru">Три шага</h2>
+    <div class="steps">
+      <div class="step"><h3 data-lang="en">Download Aeth</h3><h3 data-lang="ru">Скачай Aeth</h3>
+        <p data-lang="en">The button above picks the right file for your computer.</p>
+        <p data-lang="ru">Кнопка выше сама выберет файл для твоего компьютера.</p></div>
+      <div class="step"><h3 data-lang="en">Press Install</h3><h3 data-lang="ru">Нажми Install</h3>
+        <p data-lang="en">On a plug-in card, or «Install all». It takes a few seconds.</p>
+        <p data-lang="ru">На карточке плагина или «Install all». Это пара секунд.</p></div>
+      <div class="step"><h3 data-lang="en">Open your DAW</h3><h3 data-lang="ru">Открой DAW</h3>
+        <p data-lang="en">FL Studio: Options → Manage plugins → Find installed plugins. Then add Retake or Inhale to the vocal track.</p>
+        <p data-lang="ru">FL Studio: Options → Manage plugins → Find installed plugins. Потом добавь Retake или Inhale на дорожку с вокалом.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-lang="en">First launch</h2><h2 data-lang="ru">Первый запуск</h2>
+    <p class="muted" data-lang="en">Aeth is new and not yet registered with Apple / Microsoft, so the system asks once.</p>
+    <p class="muted" data-lang="ru">Aeth новый и пока не зарегистрирован у Apple / Microsoft, поэтому система один раз переспросит.</p>
+    <details open><summary>macOS</summary>
+      <ol data-lang="en"><li>Open the downloaded <b>Aeth-macOS.pkg</b>. If macOS says it can't check it, press <b>Done</b>.</li>
+        <li>Open <b>System Settings → Privacy & Security</b>, scroll down and press <b>Open Anyway</b> next to Aeth-macOS.pkg.</li>
+        <li>Follow the installer — Aeth opens by itself at the end.</li></ol>
+      <ol data-lang="ru"><li>Открой скачанный <b>Aeth-macOS.pkg</b>. Если macOS пишет, что не может проверить файл, нажми <b>Готово</b>.</li>
+        <li>Открой <b>Системные настройки → Конфиденциальность и безопасность</b>, пролистай вниз и нажми <b>Всё равно открыть</b> рядом с Aeth-macOS.pkg.</li>
+        <li>Пройди установщик — в конце Aeth откроется сам.</li></ol></details>
+    <details><summary>Windows</summary>
+      <ol data-lang="en"><li>Run <b>Aeth-Windows-Setup.exe</b>. If a blue «Windows protected your PC» window appears, press <b>More info → Run anyway</b>.</li>
+        <li>Click through the setup. Plug-ins go to <code>C:\Program Files\Common Files\VST3\Aeth</code>, which every DAW scans.</li></ol>
+      <ol data-lang="ru"><li>Запусти <b>Aeth-Windows-Setup.exe</b>. Если появится синее окно «Windows защитила ваш компьютер», нажми <b>Подробнее → Выполнить в любом случае</b>.</li>
+        <li>Пройди установку. Плагины ставятся в <code>C:\Program Files\Common Files\VST3\Aeth</code> — эту папку видит любая DAW.</li></ol></details>
+  </section>
+
+  <section>
+    <div class="safe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+      <div>
+        <b data-lang="en">Safe by design.</b><b data-lang="ru">Безопасно.</b>
+        <span data-lang="en">The plug-in list is digitally signed, and every download is checked against its fingerprint before anything is installed. Aeth only talks to its own GitHub release server over HTTPS and installs plug-ins only into your plug-in folders.</span>
+        <span data-lang="ru">Список плагинов подписан цифровой подписью, а каждый файл сверяется с отпечатком до установки. Aeth общается только со своим сервером релизов на GitHub по HTTPS и ставит плагины только в папки плагинов.</span>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span data-lang="en">© Aeth. All downloads:</span><span data-lang="ru">© Aeth. Все загрузки:</span>
+    <a href="https://github.com/qqwooree/aeth/releases">github.com/qqwooree/aeth/releases</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  // language: remembered choice, else the browser's
+  var saved = localStorage.getItem("aeth-lang");
+  var lang = saved || ((navigator.language || "").toLowerCase().indexOf("ru") === 0 ? "ru" : "en");
+  function setLang(l) {
+    lang = l; document.documentElement.lang = l; localStorage.setItem("aeth-lang", l);
+    document.getElementById("ru").className = l === "ru" ? "on" : "";
+    document.getElementById("en").className = l === "en" ? "on" : "";
+    setButtons();
+    if (typeof renderPlugins === "function") renderPlugins();
+  }
+  document.getElementById("ru").onclick = function () { setLang("ru"); };
+  document.getElementById("en").onclick = function () { setLang("en"); };
+
+  // download button for this computer
+  var base = "https://github.com/qqwooree/aeth/releases/latest/download/";
+  var ua = navigator.userAgent || "";
+  var isWin = /Windows/i.test(ua);
+  function setButtons() {
+    var word = lang === "ru" ? "Скачать для " : "Download for ";
+    document.getElementById("dl-main").href = base + (isWin ? "Aeth-Windows-Setup.exe" : "Aeth-macOS.pkg");
+    document.getElementById("dl-main-text").textContent = word + (isWin ? "Windows" : "macOS");
+    document.getElementById("dl-other").href = base + (isWin ? "Aeth-macOS.pkg" : "Aeth-Windows-Setup.exe");
+    document.getElementById("dl-other-text").textContent = isWin ? "macOS" : "Windows";
+  }
+  setLang(lang);
+
+  // plug-in cards straight from the catalog the launcher uses
+  if (isWin) { var d = document.querySelectorAll("details"); d[0].open = false; d[1].open = true; }
+
+  var catalog = null;
+  function renderPlugins() {
+    var c = catalog;
+    if (!c) return;
+    var box = document.getElementById("plugins");
+    box.textContent = "";
+    (c.plugins || []).forEach(function (p) {
+      var card = document.createElement("div"); card.className = "card";
+      if (p.thumb && p.thumb.url) {
+        var img = document.createElement("img"); img.src = p.thumb.url; img.alt = p.name; img.loading = "lazy";
+        card.appendChild(img);
+      }
+      var body = document.createElement("div"); body.className = "body";
+      var h = document.createElement("h3"); h.textContent = p.name;
+      var t = document.createElement("p"); t.textContent = p["tagline_" + lang] || p.tagline || "";
+      var m = document.createElement("div"); m.className = "meta";
+      m.textContent = "v" + p.version + (p.formats ? "  ·  " + p.formats.join("  ·  ") : "");
+      body.appendChild(h); body.appendChild(t); body.appendChild(m); card.appendChild(body);
+      box.appendChild(card);
+    });
+  }
+  fetch("catalog.json", { cache: "no-store" }).then(function (r) { return r.json(); })
+    .then(function (c) { catalog = c; renderPlugins(); })
+    .catch(function () { /* keep the static cards */ });
+})();
+</script>
+</body>
+</html>

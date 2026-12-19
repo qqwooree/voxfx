@@ -1,0 +1,56 @@
+# Публикация: обновления и новые плагины
+
+Схема: этот репозиторий (`qqwooree/voxfx`, приватный) — исходники и сборка.
+Публичный репозиторий **`qqwooree/aeth`** — то, что видят люди: релизы с файлами, подписанный
+`catalog.json` (его читает Aeth) и сайт для скачивания. CI сам кладёт туда всё нужное.
+
+## Один раз: настройка (≈10 минут)
+
+1. **Публичный репозиторий `qqwooree/aeth`** — создай его публичным, с README (чтобы была ветка `main`).
+
+2. **Секрет `AETH_SIGNING_KEY`** — ключ, которым подписывается каталог.
+   - Открой файл `aeth-signing-key.PRIVATE.txt` в корне рабочей папки (он не попадает в git) и скопируй строку.
+   - `qqwooree/voxfx` → Settings → Secrets and variables → Actions → **New repository secret**,
+     имя `AETH_SIGNING_KEY`, значение — эта строка.
+   - Сохрани копию в менеджере паролей и удали файл. **Не публикуй ключ.** Если ключ потерять,
+     уже установленные Aeth не примут каталог, подписанный новым ключом, пока люди не скачают новую версию Aeth.
+
+3. **Секрет `AETH_PUBLISH_TOKEN`** — доступ CI к публичному репозиторию.
+   - https://github.com/settings/personal-access-tokens/new → Repository access: *Only select repositories* →
+     `qqwooree/aeth` → Permissions → **Contents: Read and write** → Generate.
+   - Добавь его в `qqwooree/voxfx` как секрет `AETH_PUBLISH_TOKEN`.
+
+4. **Сайт:** `qqwooree/aeth` → Settings → Pages → Deploy from a branch → `main` / `(root)`.
+   Адрес: https://qqwooree.github.io/aeth/
+
+5. **Первый выпуск:** `qqwooree/voxfx` → Actions → *Build and publish* → **Run workflow** → галочка *publish*.
+
+## Выпустить обновление плагина
+
+1. В `catalog/plugins.json` подними `version` у плагина и напиши `changelog`.
+2. Закоммить и запушь в `main`.
+
+CI соберёт, проверит установку на macOS и Windows и опубликует. У людей в Aeth появится **UPDATE**
+(при запуске и каждые несколько часов; с включённым *Install updates automatically* — обновится само).
+Плагины, у которых версия не менялась, остаются прежними файлами — им обновление не показывается.
+
+## Добавить новый плагин (без переустановки Aeth у людей)
+
+1. Папка с кодом, например `echoes/` (процессор от `VoxProcessorBase`, редактор от `VoxEditorBase`).
+2. В `CMakeLists.txt`: `voxfx_add_plugin(Echoes "Echoes" Echo echoes/EchoesProcessor.cpp echoes/EchoesEditor.cpp)`
+   (код из 4 букв — уникальный).
+3. В `catalog/plugins.json` добавь запись: `id` = имя цели маленькими буквами (`echoes`), `name` = `Echoes`,
+   `version`, `tagline`, `tagline_ru`, `description`, `released` (дата — 45 дней висит бейдж NEW), `formats`.
+4. Картинка карточки: `catalog/thumbs/echoes.jpg` (≈816×492).
+5. Push в `main` — плагин появится во вкладке Discover у всех.
+
+## Обновить сам Aeth
+
+Подними `launcher.version` (и `notes`) в `catalog/plugins.json`. Старые Aeth покажут баннер
+«Aeth X is available» → скачают установщик, проверят SHA-256 и запустят его.
+
+## Без предупреждений системы (по желанию)
+
+Сейчас Aeth подписан ad-hoc, поэтому при первом запуске macOS просит «Всё равно открыть», а Windows — «Выполнить
+в любом случае» (инструкция есть на сайте). Чтобы убрать это полностью, нужны Apple Developer ID ($99/год,
+подпись + нотаризация) и сертификат подписи кода для Windows — их можно добавить в CI как секреты.
