@@ -21,7 +21,7 @@ def main():
     data = open(path, "rb").read()
     sig = key.sign(data)
 
-    expected = open(pub_path).read().strip()
+    expected = open(pub_path, encoding="utf-8").read().strip()
     actual = base64.b64encode(key.public_key().public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)).decode()
     if actual != expected:
         sys.exit("AETH_SIGNING_KEY does not match aeth/aeth-public-key.txt - launchers would reject this catalog")

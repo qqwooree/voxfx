@@ -18,6 +18,7 @@ on:
 
 env:
   PUBLIC_REPO: qqwooree/aeth
+  PYTHONUTF8: "1"
 
 jobs:
   build:
@@ -43,7 +44,7 @@ jobs:
         run: |
           python - <<'EOF' >> "$GITHUB_ENV"
           import json
-          d = json.load(open("catalog/plugins.json"))
+          d = json.load(open("catalog/plugins.json", encoding="utf-8"))
           print("AETH_VERSION=" + d["launcher"]["version"])
           print("PLUGINS=" + " ".join(f"{p['name']}:{p['version']}" for p in d["plugins"]))
           EOF
@@ -240,7 +241,7 @@ jobs:
         run: |
           python3 - > notes.md <<'EOF'
           import json
-          d = json.load(open("catalog/plugins.json"))
+          d = json.load(open("catalog/plugins.json", encoding="utf-8"))
           print("Download **Aeth** below (Aeth-macOS.pkg or Aeth-Windows-Setup.exe). Plug-ins install from inside Aeth.\n")
           for p in d["plugins"]:
               print(f"- **{p['name']} {p['version']}** - {p.get('changelog') or p['tagline']}")
