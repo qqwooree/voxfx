@@ -108,12 +108,13 @@ jobs:
           python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8765 --out dist/catalog.json
           AETH_SIGNING_KEY="$(cat test.key)" python tools/sign_catalog.py dist/catalog.json test.pub
           (cd dist && python -m http.server 8765 --bind 127.0.0.1 > ../server.log 2>&1 &)
-          sleep 2
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8765/catalog.json && break; sleep 1; done
+          curl -sf -o /dev/null http://127.0.0.1:8765/catalog.json || { echo "test server did not start"; cat server.log; exit 1; }
 
           export AETH_CATALOG_URL=http://127.0.0.1:8765/catalog.json AETH_DEV_PUBLIC_KEY="$(cat test.pub)"
           if [ "$RUNNER_OS" = "macOS" ]; then
             AETH=build-dev/Aeth_artefacts/Release/Aeth.app/Contents/MacOS/Aeth
-            "$AETH" --aeth-install all
+            "$AETH" --aeth-install all || { echo "--- server log"; cat server.log; plutil -p build-dev/Aeth_artefacts/Release/Aeth.app/Contents/Info.plist | grep -A8 NSAppTransport; exit 1; }
             for p in $PLUGINS; do
               n="${p%%:*}"
               test -d ~/Library/Audio/Plug-Ins/VST3/$n.vst3

@@ -105,12 +105,20 @@ juce_add_binary_data(AethData
         aeth/assets/retake_thumb.jpg
         aeth/assets/inhale_thumb.jpg)
 
+# Developer/CI test builds talk to a plain-http catalog on 127.0.0.1; macOS App Transport
+# Security must allow that. Release builds keep the default (HTTPS only).
+set(AETH_PLIST_MERGE "")
+if(AETH_DEV)
+    set(AETH_PLIST_MERGE "<plist><dict><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSExceptionDomains</key><dict><key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict><key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict></dict></plist>")
+endif()
+
 juce_add_gui_app(Aeth
     PRODUCT_NAME "Aeth"
     COMPANY_NAME "Aeth"
     BUNDLE_ID "com.aeth.launcher"
     VERSION ${AETH_LAUNCHER_VERSION}
-    ICON_BIG aeth/assets/aeth_icon.png)
+    ICON_BIG aeth/assets/aeth_icon.png
+    PLIST_TO_MERGE "${AETH_PLIST_MERGE}")
 
 target_sources(Aeth PRIVATE
     aeth/Main.cpp
