@@ -2,8 +2,12 @@
 
 #include "VoxComponents.h"
 
-// Common editor: header (logo, BPM, time signature, settings), waveform,
-// CAPTURE / PLAY / PREVIEW / DRAG TO DAW buttons, word navigator and status bar.
+// Common editor in the light "paper" style:
+//   header  – big title + spaced subtitle, preset menu, tempo, power (bypass), settings
+//   wave    – dark waveform with word navigator and SRC / OUT switch
+//   row     – CAPTURE · PLAY · PREVIEW · DRAG AUDIO
+//   body    – plug-in specific controls (subclass)
+//   footer  – status line
 class VoxEditorBase : public juce::AudioProcessorEditor,
                       public juce::DragAndDropContainer,
                       public juce::FileDragAndDropTarget,
@@ -11,8 +15,7 @@ class VoxEditorBase : public juce::AudioProcessorEditor,
                       private juce::Timer
 {
 public:
-    VoxEditorBase (VoxProcessorBase&, const VoxTheme&, const juce::String& title,
-                   const juce::String& subtitle, const juce::String& playText);
+    VoxEditorBase (VoxProcessorBase&, const juce::String& title, const juce::String& subtitle);
     ~VoxEditorBase() override;
 
     void paint (juce::Graphics&) override;
@@ -20,6 +23,8 @@ public:
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int, int) override;
+
+    static constexpr int defaultWidth = 720, defaultHeight = 780;
 
 protected:
     virtual void paintBody (juce::Graphics&) {}
@@ -29,25 +34,22 @@ protected:
     virtual void updateExtra() {}
 
     // helpers for subclasses
-    void layoutTransport (juce::Rectangle<int> row);   // the 4 main buttons
-    void layoutWordRow (juce::Rectangle<int> row, bool withWordNavigator);
+    void drawSectionLabel (juce::Graphics&, juce::Rectangle<int>, const juce::String&) const;
+    void drawVerticalRule (juce::Graphics&, int x, int y0, int y1) const;
 
     VoxProcessorBase& proc;
     VoxLookAndFeel lnf;
     const VoxTheme& theme;
 
     WaveformView wave;
-    juce::TextButton captureButton { "CAPTURE" }, playButton, previewButton { "PREVIEW" };
+    juce::TextButton captureButton { "CAPTURE" }, playButton { "PLAY" }, previewButton { "PREVIEW" };
     DragToDawButton dragButton;
 
-    juce::TextButton viewSource { "SOURCE" }, viewResult { "RESULT" };
-    juce::TextButton prevWord { "<" }, nextWord { ">" };
-    juce::Label wordLabel, wordCaption;
+    juce::ComboBox presetBox;
+    juce::TextButton powerButton, gearButton;
+    juce::Label bpmLabel, statusLabel;
 
-    juce::Label bpmValue, sigValue, statusLabel;
-    GearButton gearButton;
-
-    juce::Rectangle<int> headerArea, bpmBoxArea, sigBoxArea;
+    juce::Rectangle<int> headerArea, bodyArea;
 
     void updateState();
 
@@ -58,7 +60,8 @@ private:
     void chooseFileToLoad();
     void chooseExportFile();
 
-    juce::String title, subtitle, playText;
+    juce::String title, subtitle;
+    int transportSeparatorX = 0;
     juce::TooltipWindow tooltips { this, 600 };
     std::unique_ptr<juce::FileChooser> chooser;
 };

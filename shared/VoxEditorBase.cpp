@@ -1,15 +1,71 @@
 #include "VoxEditorBase.h"
 
-VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const VoxTheme& t, const juce::String& ttl,
-                              const juce::String& sub, const juce::String& play)
-    : AudioProcessorEditor (p), proc (p), lnf (t), theme (lnf.theme), wave (p, lnf.theme),
-      gearButton (lnf.theme), title (ttl), subtitle (sub), playText (play)
+static bool isAudioFile (const juce::File& f) { return f.hasFileExtension ("wav;aif;aiff;flac;mp3;ogg;m4a"); }
+
+VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const juce::String& ttl, const juce::String& sub)
+    : AudioProcessorEditor (p), proc (p), lnf (VoxTheme::paper()), theme (lnf.theme), wave (p, lnf.theme),
+      title (ttl), subtitle (sub)
 {
     setLookAndFeel (&lnf);
-
     addAndMakeVisible (wave);
 
+    // ---- header ----
+    int id = 1;
+    for (auto& preset : proc.getPresets())
+        presetBox.addItem (preset.name, id++);
+    presetBox.setTextWhenNothingSelected ("Preset");
+    presetBox.setTooltip ("Factory presets (choosing the same one again resets it)");
+    presetBox.onChange = [this]
+    {
+        const int idx = presetBox.getSelectedId() - 1;
+        if (idx >= 0)
+            proc.applyPreset (idx);
+    };
+    addAndMakeVisible (presetBox);
+
+    powerButton.getProperties().set ("link", true);
+    powerButton.getProperties().set ("icon", "power");
+    powerButton.getProperties().set ("iconSize", 20.0f);
+    powerButton.setTooltip ("Bypass");
+    powerButton.onClick = [this]
+    {
+        if (auto* b = proc.apvts.getParameter ("bypass"))
+            b->setValueNotifyingHost (proc.isBypassed() ? 0.0f : 1.0f);
+        updateState();
+    };
+    addAndMakeVisible (powerButton);
+
+    gearButton.getProperties().set ("link", true);
+    gearButton.getProperties().set ("icon", "gear");
+    gearButton.getProperties().set ("iconSize", 20.0f);
+    gearButton.setTooltip ("Settings");
+    gearButton.onClick = [this] { showSettingsMenu(); };
+    addAndMakeVisible (gearButton);
+
+    bpmLabel.setFont (VoxLookAndFeel::mono (12.0f));
+    bpmLabel.setJustificationType (juce::Justification::centredRight);
+    bpmLabel.setColour (juce::Label::textColourId, theme.inkSoft);
+    bpmLabel.setTooltip ("Tempo used for the synced lengths (follows the DAW). Double-click to type your own.");
+    bpmLabel.setEditable (false, true, false);
+    bpmLabel.onEditorShow = [this]
+    {
+        if (auto* ed = bpmLabel.getCurrentTextEditor())
+        {
+            ed->setText (juce::String (proc.getBpm(), 1), false);
+            ed->selectAll();
+        }
+    };
+    bpmLabel.onTextChange = [this]
+    {
+        const double v = bpmLabel.getText().getDoubleValue();
+        if (v >= 30.0 && v <= 300.0) proc.setManualBpm (v);
+        updateState();
+    };
+    addAndMakeVisible (bpmLabel);
+
+    // ---- transport row ----
     captureButton.getProperties().set ("primary", true);
+    captureButton.getProperties().set ("corner", 8.0f);
     captureButton.setTooltip ("Record the audio playing through this track. Press, then play your DAW. "
                               "Capture stops by itself when the DAW stops (or press again).");
     captureButton.onClick = [this]
@@ -20,7 +76,9 @@ VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const VoxTheme& t, const juce
     };
     addAndMakeVisible (captureButton);
 
-    playButton.setButtonText (playText);
+    playButton.getProperties().set ("icon", "play");
+    playButton.getProperties().set ("iconSize", 13.0f);
+    playButton.getProperties().set ("corner", 8.0f);
     playButton.setTooltip ("Listen to the selected word");
     playButton.onClick = [this]
     {
@@ -30,6 +88,7 @@ VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const VoxTheme& t, const juce
     };
     addAndMakeVisible (playButton);
 
+    previewButton.getProperties().set ("corner", 8.0f);
     previewButton.setTooltip ("Listen to the processed result");
     previewButton.onClick = [this]
     {
@@ -39,9 +98,11 @@ VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const VoxTheme& t, const juce
     };
     addAndMakeVisible (previewButton);
 
-    dragButton.getProperties().set ("primary", true);
-    dragButton.setTooltip ("Drag this button into your DAW playlist to drop the rendered audio. "
-                           "Click to save the WAV into Music/VoxFX Renders.");
+    dragButton.getProperties().set ("link", true);
+    dragButton.getProperties().set ("icon", "download");
+    dragButton.getProperties().set ("iconSize", 16.0f);
+    dragButton.setTooltip ("Drag into your DAW playlist to drop the rendered audio. "
+                           "Click to save the WAV into Music/Aeth Renders.");
     dragButton.onDragExport = [this] { return proc.exportResult(); };
     dragButton.onClick = [this]
     {
@@ -51,59 +112,10 @@ VoxEditorBase::VoxEditorBase (VoxProcessorBase& p, const VoxTheme& t, const juce
     };
     addAndMakeVisible (dragButton);
 
-    for (auto* b : { &viewSource, &viewResult })
-    {
-        b->setClickingTogglesState (true);
-        b->setRadioGroupId (1001);
-        addAndMakeVisible (b);
-    }
-    viewSource.setToggleState (true, juce::dontSendNotification);
-    viewSource.setTooltip ("Show the captured / loaded audio and select a word");
-    viewResult.setTooltip ("Show the rendered result");
-    viewSource.onClick = [this] { if (viewSource.getToggleState()) wave.setMode (WaveformView::Mode::source); };
-    viewResult.onClick = [this] { if (viewResult.getToggleState()) wave.setMode (WaveformView::Mode::result); };
-
-    prevWord.onClick = [this] { proc.selectNextWord (-1); };
-    nextWord.onClick = [this] { proc.selectNextWord (1); };
-    prevWord.setTooltip ("Previous word");
-    nextWord.setTooltip ("Next word");
-    addAndMakeVisible (prevWord);
-    addAndMakeVisible (nextWord);
-
-    wordCaption.setText ("WORD", juce::dontSendNotification);
-    wordCaption.setFont (VoxLookAndFeel::font (11.0f, true, 0.15f));
-    wordCaption.setColour (juce::Label::textColourId, theme.text.withAlpha (0.85f));
-    addAndMakeVisible (wordCaption);
-
-    wordLabel.setFont (VoxLookAndFeel::font (11.5f, true));
-    wordLabel.setJustificationType (juce::Justification::centred);
-    wordLabel.setColour (juce::Label::textColourId, theme.accent);
-    addAndMakeVisible (wordLabel);
-
-    for (auto* l : { &bpmValue, &sigValue })
-    {
-        l->setFont (VoxLookAndFeel::font (13.0f, true));
-        l->setJustificationType (juce::Justification::centred);
-        addAndMakeVisible (l);
-    }
-    bpmValue.setEditable (false, true, false);
-    bpmValue.setTooltip ("Tempo (follows the DAW). Double-click to type your own; reset in the settings menu.");
-    bpmValue.onTextChange = [this]
-    {
-        const double v = bpmValue.getText().getDoubleValue();
-        if (v >= 30.0 && v <= 300.0) proc.setManualBpm (v);
-        updateState();
-    };
-    sigValue.setTooltip ("Time signature (from the DAW)");
-
-    statusLabel.setFont (VoxLookAndFeel::font (11.0f, false, 0.03f));
-    statusLabel.setJustificationType (juce::Justification::centred);
-    statusLabel.setColour (juce::Label::textColourId, theme.textDim);
+    statusLabel.setFont (VoxLookAndFeel::font (12.0f));
+    statusLabel.setJustificationType (juce::Justification::centredLeft);
+    statusLabel.setColour (juce::Label::textColourId, theme.inkSoft);
     addAndMakeVisible (statusLabel);
-
-    gearButton.setTooltip ("Settings");
-    gearButton.onClick = [this] { showSettingsMenu(); };
-    addAndMakeVisible (gearButton);
 
     proc.addChangeListener (this);
     startTimerHz (15);
@@ -119,113 +131,92 @@ VoxEditorBase::~VoxEditorBase()
 void VoxEditorBase::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
+    g.fillAll (theme.bg);
 
-    // background with glow
-    juce::ColourGradient bg (theme.bgTop, b.getCentreX(), 0.0f, theme.bgBottom, b.getCentreX(), b.getBottom(), false);
-    g.setGradientFill (bg);
-    g.fillAll();
-    juce::ColourGradient glow (theme.accent2.withAlpha (0.30f), b.getWidth() * 0.65f, -20.0f,
-                               theme.accent2.withAlpha (0.0f), b.getWidth() * 0.65f, b.getHeight() * 0.45f, true);
-    g.setGradientFill (glow);
-    g.fillRect (b);
-    juce::ColourGradient glow2 (theme.accent.withAlpha (0.16f), b.getCentreX(), b.getBottom() + 30.0f,
-                                theme.accent.withAlpha (0.0f), b.getCentreX(), b.getBottom() - 160.0f, true);
-    g.setGradientFill (glow2);
-    g.fillRect (b);
+    // soft clouds behind the title
+    VoxUI::drawMist (g, headerArea.toFloat().withWidth (b.getWidth() * 0.62f).expanded (0, 20), theme.panel);
 
-    // frame
-    g.setColour (theme.accent.withAlpha (0.35f));
-    g.drawRoundedRectangle (b.reduced (2.0f), 12.0f, 1.2f);
+    // title + subtitle
+    g.setColour (theme.ink);
+    g.setFont (VoxLookAndFeel::font (38.0f, true, 0.04f));
+    g.drawText (title, 28, headerArea.getY() + 18, 360, 44, juce::Justification::left);
+    g.setColour (theme.inkSoft);
+    g.setFont (VoxLookAndFeel::font (11.0f, true, 0.42f));
+    g.drawText (subtitle, 30, headerArea.getY() + 62, 400, 16, juce::Justification::left);
 
-    // logo: rounded badge with stacked bars
-    auto logo = juce::Rectangle<float> (18.0f, (float) headerArea.getCentreY() - 19.0f, 38.0f, 38.0f);
-    juce::ColourGradient lg (theme.accent, logo.getX(), logo.getY(), theme.accent2, logo.getRight(), logo.getBottom(), false);
-    g.setGradientFill (lg);
-    g.fillRoundedRectangle (logo, 10.0f);
-    g.setColour (juce::Colour (0xff0b0614));
-    const float heights[] = { 0.35f, 0.7f, 0.5f, 0.85f, 0.45f };
-    for (int i = 0; i < 5; ++i)
-    {
-        const float bh = heights[i] * 24.0f;
-        g.fillRoundedRectangle (logo.getX() + 7.0f + i * 5.2f, logo.getCentreY() - bh * 0.5f, 3.0f, bh, 1.5f);
-    }
+    // control band
+    g.setColour (theme.band);
+    g.fillRect (bodyArea);
+    g.setColour (theme.line);
+    g.drawHorizontalLine (bodyArea.getY(), 0.0f, b.getWidth());
+    g.drawHorizontalLine (bodyArea.getBottom(), 0.0f, b.getWidth());
 
-    // title
-    g.setColour (theme.text);
-    g.setFont (VoxLookAndFeel::font (25.0f, true, 0.22f));
-    g.drawText (title, 66, headerArea.getY() + 10, 300, 28, juce::Justification::left);
-    g.setColour (theme.accent.withAlpha (0.85f));
-    g.setFont (VoxLookAndFeel::font (10.0f, true, 0.3f));
-    g.drawText (subtitle, 68, headerArea.getY() + 38, 300, 14, juce::Justification::left);
+    // separator in the transport row
+    if (transportSeparatorX > 0)
+        drawVerticalRule (g, transportSeparatorX, captureButton.getY() + 8, captureButton.getBottom() - 8);
 
-    // BPM / time signature boxes
-    g.setFont (VoxLookAndFeel::font (9.0f, true, 0.2f));
-    for (auto [box, cap] : { std::pair { bpmBoxArea, juce::String ("BPM") }, std::pair { sigBoxArea, juce::String ("TIME SIG") } })
-    {
-        g.setColour (theme.textDim);
-        g.drawText (cap, box.withHeight (12).translated (0, -14), juce::Justification::centred);
-        g.setColour (theme.bgBottom.withAlpha (0.8f));
-        g.fillRoundedRectangle (box.toFloat(), 7.0f);
-        g.setColour (theme.panelEdge.brighter (0.3f));
-        g.drawRoundedRectangle (box.toFloat(), 7.0f, 1.0f);
-    }
+    // status dot
+    const auto sb = statusLabel.getBounds().toFloat();
+    g.setColour (proc.isCapturing() ? juce::Colour (0xffb3261e) : (proc.isBypassed() ? theme.line : theme.ink.withAlpha (0.65f)));
+    g.fillEllipse (sb.getX() - 14.0f, sb.getCentreY() - 3.5f, 7.0f, 7.0f);
 
     paintBody (g);
+}
+
+void VoxEditorBase::drawSectionLabel (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text) const
+{
+    g.setColour (theme.ink);
+    g.setFont (VoxLookAndFeel::font (12.5f, true, 0.3f));
+    g.drawText (text, r, juce::Justification::centredLeft);
+}
+
+void VoxEditorBase::drawVerticalRule (juce::Graphics& g, int x, int y0, int y1) const
+{
+    g.setColour (theme.line);
+    g.drawVerticalLine (x, (float) y0, (float) y1);
 }
 
 void VoxEditorBase::resized()
 {
     auto r = getLocalBounds();
-    headerArea = r.removeFromTop (70);
+    headerArea = r.removeFromTop (96);
 
-    auto h = headerArea.reduced (16, 0);
-    gearButton.setBounds (h.removeFromRight (26).withSizeKeepingCentre (24, 24).translated (0, 6));
+    auto h = headerArea.reduced (24, 0).withTrimmedTop (26).withHeight (36);
+    gearButton.setBounds (h.removeFromRight (36));
+    h.removeFromRight (2);
+    powerButton.setBounds (h.removeFromRight (36));
     h.removeFromRight (12);
-    sigBoxArea = h.removeFromRight (62).withSizeKeepingCentre (62, 26).translated (0, 7);
-    h.removeFromRight (10);
-    bpmBoxArea = h.removeFromRight (62).withSizeKeepingCentre (62, 26).translated (0, 7);
-    bpmValue.setBounds (bpmBoxArea);
-    sigValue.setBounds (sigBoxArea);
+    presetBox.setBounds (h.removeFromRight (190));
+    h.removeFromRight (12);
+    bpmLabel.setBounds (h.removeFromRight (110));
 
-    statusLabel.setBounds (r.removeFromBottom (24).reduced (16, 0));
-    layoutBody (r.reduced (16, 0));
-}
+    r.removeFromTop (4);
+    wave.setBounds (r.removeFromTop (244).reduced (24, 0));
 
-void VoxEditorBase::layoutTransport (juce::Rectangle<int> row)
-{
-    const int gap = 10;
-    const int w = (row.getWidth() - gap * 3) / 4;
-    for (auto* b : std::initializer_list<juce::Button*> { &captureButton, &playButton, &previewButton, &dragButton })
-    {
-        b->setBounds (row.removeFromLeft (w));
-        row.removeFromLeft (gap);
-    }
-}
+    r.removeFromTop (16);
+    auto row = r.removeFromTop (46).reduced (24, 0);
+    captureButton.setBounds (row.removeFromLeft (170));
+    row.removeFromLeft (12);
+    playButton.setBounds (row.removeFromLeft (120));
+    row.removeFromLeft (12);
+    previewButton.setBounds (row.removeFromLeft (140));
+    row.removeFromLeft (14);
+    transportSeparatorX = row.getX();
+    row.removeFromLeft (14);
+    dragButton.setBounds (row.withSizeKeepingCentre (juce::jmin (row.getWidth(), 190), row.getHeight()));
 
-void VoxEditorBase::layoutWordRow (juce::Rectangle<int> row, bool withWordNavigator)
-{
-    auto right = row.removeFromRight (150);
-    viewResult.setBounds (right.removeFromRight (74).reduced (0, 2));
-    right.removeFromRight (2);
-    viewSource.setBounds (right.removeFromRight (74).reduced (0, 2));
-
-    wordCaption.setVisible (withWordNavigator);
-    prevWord.setVisible (withWordNavigator);
-    nextWord.setVisible (withWordNavigator);
-    wordLabel.setVisible (withWordNavigator);
-    if (! withWordNavigator) return;
-
-    wordCaption.setBounds (row.removeFromLeft (44));
-    prevWord.setBounds (row.removeFromLeft (26).reduced (0, 2));
-    wordLabel.setBounds (row.removeFromLeft (170));
-    nextWord.setBounds (row.removeFromLeft (26).reduced (0, 2));
+    r.removeFromTop (18);
+    auto footer = r.removeFromBottom (36);
+    statusLabel.setBounds (footer.reduced (40, 0));
+    bodyArea = r;
+    layoutBody (bodyArea);
 }
 
 //==============================================================================
 bool VoxEditorBase::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
-        if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg;m4a"))
+        if (isAudioFile (juce::File (f)))
             return true;
     return false;
 }
@@ -235,7 +226,7 @@ void VoxEditorBase::filesDropped (const juce::StringArray& files, int, int)
     for (auto& f : files)
     {
         juce::File file (f);
-        if (file.hasFileExtension ("wav;aif;aiff;flac;mp3;ogg;m4a"))
+        if (isAudioFile (file))
         {
             wave.setMode (WaveformView::Mode::source);
             proc.loadFile (file);
@@ -258,51 +249,56 @@ void VoxEditorBase::timerCallback()
 
 void VoxEditorBase::updateState()
 {
-    // capture button
     const bool cap = proc.isCapturing();
-    captureButton.getProperties().set ("recording", cap);
-    captureButton.setButtonText (cap ? "STOP CAPTURE" : "CAPTURE");
-    captureButton.repaint();
+    if ((bool) captureButton.getProperties().getWithDefault ("recording", false) != cap)
+    {
+        captureButton.getProperties().set ("recording", cap);
+        captureButton.setButtonText (cap ? "STOP" : "CAPTURE");
+        captureButton.repaint();
+    }
 
     const bool has = proc.hasSource();
     const auto kind = proc.getPlayKind();
-    playButton.setButtonText (kind == VoxProcessorBase::PlayKind::selection ? juce::String ("STOP") : playText);
-    previewButton.setButtonText (kind == VoxProcessorBase::PlayKind::preview ? juce::String ("STOP") : juce::String ("PREVIEW"));
+    const bool playingSel = kind == VoxProcessorBase::PlayKind::selection;
+    const bool playingOut = kind == VoxProcessorBase::PlayKind::preview;
+    if (playButton.getButtonText() != (playingSel ? "STOP" : "PLAY"))
+    {
+        playButton.getProperties().set ("icon", playingSel ? "stop" : "play");
+        playButton.setButtonText (playingSel ? "STOP" : "PLAY");
+    }
+    previewButton.setButtonText (playingOut ? "STOP" : "PREVIEW");
     playButton.setEnabled (has && ! cap);
     previewButton.setEnabled (has && ! cap);
     dragButton.setEnabled (has && ! cap);
-    viewResult.setEnabled (has);
 
-    const bool showResult = wave.getMode() == WaveformView::Mode::result;
-    viewResult.setToggleState (showResult, juce::dontSendNotification);
-    viewSource.setToggleState (! showResult, juce::dontSendNotification);
+    const bool bypassed = proc.isBypassed();
+    if ((bool) powerButton.getProperties().getWithDefault ("off", false) != bypassed)
+    {
+        powerButton.getProperties().set ("off", bypassed);
+        powerButton.repaint();
+    }
 
-    // tempo
-    if (! bpmValue.isBeingEdited())
+    const int presetId = proc.getCurrentPresetIndex() + 1;
+    if (presetBox.getSelectedId() != presetId)
+        presetBox.setSelectedId (presetId, juce::dontSendNotification);
+
+    if (! bpmLabel.isBeingEdited())
     {
         const double bpm = proc.getBpm();
         const bool whole = std::abs (bpm - std::round (bpm)) < 0.01;
-        bpmValue.setText (whole ? juce::String (juce::roundToInt (bpm)) : juce::String (bpm, 1), juce::dontSendNotification);
-        bpmValue.setColour (juce::Label::textColourId, proc.isBpmManual() ? theme.accent : theme.text);
+        bpmLabel.setText ((proc.isBpmManual() ? "* " : "")
+                              + (whole ? juce::String (juce::roundToInt (bpm)) : juce::String (bpm, 1)) + " BPM  "
+                              + juce::String (proc.getTimeSigNumerator()) + "/" + juce::String (proc.getTimeSigDenominator()),
+                          juce::dontSendNotification);
     }
-    sigValue.setText (juce::String (proc.getTimeSigNumerator()) + "/" + juce::String (proc.getTimeSigDenominator()),
-                      juce::dontSendNotification);
 
-    // word navigator
-    const auto& ws = proc.getWords();
-    const int idx = proc.getCurrentWordIndex();
-    const auto sel = proc.getSelection();
-    const double rate = proc.getSourceRate();
-    juce::String wt;
-    if (! has) wt = "-";
-    else
-        wt = (idx >= 0 ? juce::String (idx + 1) : juce::String ("*")) + " / " + juce::String ((int) ws.size())
-             + "   " + VoxUI::formatTime (sel.getStart() / rate) + " - " + VoxUI::formatTime (sel.getEnd() / rate);
-    wordLabel.setText (wt, juce::dontSendNotification);
-    prevWord.setEnabled (has && ! ws.empty());
-    nextWord.setEnabled (has && ! ws.empty());
-
-    statusLabel.setText (proc.getStatus(), juce::dontSendNotification);
+    const auto st = bypassed ? juce::String ("Bypassed") : proc.getStatus();
+    if (statusLabel.getText() != st || bypassed != (bool) statusLabel.getProperties().getWithDefault ("bypassed", false))
+    {
+        statusLabel.getProperties().set ("bypassed", bypassed);
+        statusLabel.setText (st, juce::dontSendNotification);
+        repaint (statusLabel.getBounds().expanded (20, 0));
+    }
     updateExtra();
 }
 
@@ -315,6 +311,7 @@ void VoxEditorBase::showSettingsMenu()
     m.addItem (3, "Open renders folder");
     m.addItem (4, "Clear audio", proc.hasSource());
     m.addSeparator();
+    m.addItem (6, "Set tempo manually...");
     m.addItem (5, "Sync tempo to DAW", proc.isBpmManual(), ! proc.isBpmManual());
     addExtraMenuItems (m);
 
@@ -336,6 +333,7 @@ void VoxEditorBase::showSettingsMenu()
                              }
                              case 4: self.proc.clearSource(); self.wave.setMode (WaveformView::Mode::source); break;
                              case 5: self.proc.clearManualBpm(); break;
+                             case 6: self.bpmLabel.showEditor(); break;
                              default: self.handleExtraMenuItem (id); break;
                          }
                          self.updateState();

@@ -18,10 +18,10 @@ Windows SmartScreen: «Подробнее» -> «Выполнить в любо�
 Ручная установка без Aeth (архив plugins-only)
 -----------------------------------------------
 macOS:
-  VoxStutter.vst3, VoxRiser.vst3           ->  ~/Library/Audio/Plug-Ins/VST3/
-  VoxStutter.component, VoxRiser.component ->  ~/Library/Audio/Plug-Ins/Components/
+  Retake.vst3, Inhale.vst3           ->  ~/Library/Audio/Plug-Ins/VST3/
+  Retake.component, Inhale.component ->  ~/Library/Audio/Plug-Ins/Components/
   затем в Терминале:
     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Vox*.vst3
     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Vox*.component
 Windows:
-  VoxStutter.vst3, VoxRiser.vst3 -> C:\Program Files\Common Files\VST3\
+  Retake.vst3, Inhale.vst3 -> C:\Program Files\Common Files\VST3\

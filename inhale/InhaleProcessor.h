@@ -5,10 +5,10 @@
 // Reverse-reverb riser: reverses the selected word, runs it through a long reverb,
 // reverses the result back and trims it to a tempo-synced length so the swell
 // ends exactly where the word starts.
-class RiserProcessor : public VoxProcessorBase
+class InhaleProcessor : public VoxProcessorBase
 {
 public:
-    RiserProcessor();
+    InhaleProcessor();
 
     juce::AudioProcessorEditor* createEditor() override;
 
@@ -17,7 +17,7 @@ public:
 protected:
     juce::AudioBuffer<float> renderEffect (const juce::AudioBuffer<float>& word, double sampleRate,
                                            int& preRoll, juce::AudioBuffer<float>& previewOut) override;
-    juce::String getExportPrefix() const override { return "VoxRiser"; }
+    juce::String getExportPrefix() const override { return "Inhale"; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

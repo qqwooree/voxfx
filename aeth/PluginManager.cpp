@@ -18,14 +18,14 @@ static juce::String ru (const char* s) { return juce::String::fromUTF8 (s); }
 //==============================================================================
 PluginManager::PluginManager()
 {
-    plugins.push_back ({ "VoxStutter",
+    plugins.push_back ({ "Retake",
                          ru ("Вокальный статтер"),
                          ru ("Повторяет начало слова в темп (I-I-I-I'm), Fade In, Pan, эффекты Chorus, Phone и Backverb. "
                              "CAPTURE прямо из DAW и Drag to DAW."),
                          juce::Colour (0xff4fd2ff), juce::Colour (0xff1f7bff),
                          BinaryData::voxstutter_thumb_jpg, BinaryData::voxstutter_thumb_jpgSize });
 
-    plugins.push_back ({ "VoxRiser",
+    plugins.push_back ({ "Inhale",
                          ru ("Reverse reverb райзер"),
                          ru ("Перевёрнутый реверб, нарастающий ровно до начала слова. "
                              "Length, Size, Tone, Width, Tremolo, Low Cut."),

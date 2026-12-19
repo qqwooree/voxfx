@@ -32,9 +32,9 @@ set(VOXFX_SHARED_SOURCES
 
 function(voxfx_add_plugin target product_name plugin_code)
     juce_add_plugin(${target}
-        COMPANY_NAME "VoxFX"
-        BUNDLE_ID "com.voxfx.${target}"
-        PLUGIN_MANUFACTURER_CODE Vxfx
+        COMPANY_NAME "Aeth"
+        BUNDLE_ID "com.aeth.${target}"
+        PLUGIN_MANUFACTURER_CODE Aeth
         PLUGIN_CODE ${plugin_code}
         FORMATS VST3 AU Standalone
         PRODUCT_NAME "${product_name}"
@@ -67,13 +67,13 @@ function(voxfx_add_plugin target product_name plugin_code)
             juce::juce_recommended_warning_flags)
 endfunction()
 
-voxfx_add_plugin(VoxStutter "VoxStutter" Vstt
-    stutter/StutterProcessor.cpp
-    stutter/StutterEditor.cpp)
+voxfx_add_plugin(Retake "Retake" Rtke
+    retake/RetakeProcessor.cpp
+    retake/RetakeEditor.cpp)
 
-voxfx_add_plugin(VoxRiser "VoxRiser" Vrsr
-    riser/RiserProcessor.cpp
-    riser/RiserEditor.cpp)
+voxfx_add_plugin(Inhale "Inhale" Inhl
+    inhale/InhaleProcessor.cpp
+    inhale/InhaleEditor.cpp)
 
 # --- Aeth: launcher app that installs / updates the plug-ins ---
 juce_add_binary_data(AethData
@@ -119,9 +119,9 @@ option(VOXFX_BUILD_TESTS "Build the offline render test tool" OFF)
 if(VOXFX_BUILD_TESTS)
     juce_add_console_app(VoxFXTest PRODUCT_NAME "VoxFXTest")
     target_sources(VoxFXTest PRIVATE tests/RenderTest.cpp ${VOXFX_SHARED_SOURCES}
-        stutter/StutterProcessor.cpp stutter/StutterEditor.cpp
-        riser/RiserProcessor.cpp riser/RiserEditor.cpp)
-    target_include_directories(VoxFXTest PRIVATE shared stutter riser)
+        retake/RetakeProcessor.cpp retake/RetakeEditor.cpp
+        inhale/InhaleProcessor.cpp inhale/InhaleEditor.cpp)
+    target_include_directories(VoxFXTest PRIVATE shared retake inhale)
     target_compile_definitions(VoxFXTest PRIVATE VOXFX_TESTS=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_FLAC=1)
     target_link_libraries(VoxFXTest PRIVATE juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)

@@ -33,11 +33,27 @@ public:
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // factory presets are exposed as host programs too
+    int getNumPrograms() override { return juce::jmax (1, (int) presets.size()); }
+    int getCurrentProgram() override { return currentPreset; }
+    void setCurrentProgram (int index) override { applyPreset (index); }
+    const juce::String getProgramName (int index) override
+    {
+        return juce::isPositiveAndBelow (index, (int) presets.size()) ? presets[(size_t) index].name : juce::String();
+    }
     void changeProgramName (int, const juce::String&) override {}
+
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter ("bypass"); }
+    bool isBypassed() const { auto* p = apvts.getRawParameterValue ("bypass"); return p != nullptr && p->load() > 0.5f; }
+
+    struct Preset
+    {
+        juce::String name;
+        std::vector<std::pair<juce::String, float>> values;   // parameter id -> real value
+    };
+    const std::vector<Preset>& getPresets() const { return presets; }
+    void applyPreset (int index);
+    int getCurrentPresetIndex() const { return currentPreset; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -103,6 +119,9 @@ public:
     void requestRender() { renderPending = true; }
 
 protected:
+    std::vector<Preset> presets;
+    int currentPreset = 0;
+
     // Subclass renders its effect from the selected word.
     //   word      – selected audio (stereo)
     //   preRoll   – out: how many samples of the returned buffer come before the word onset

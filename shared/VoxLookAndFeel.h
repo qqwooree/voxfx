@@ -2,22 +2,30 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+// Monochrome "paper" design shared by the plug-ins and the Aeth launcher.
 struct VoxTheme
 {
-    juce::Colour bgTop, bgBottom, panel, panelEdge, accent, accent2, text, textDim;
+    juce::Colour bg;        // window background
+    juce::Colour panel;     // raised surfaces
+    juce::Colour band;      // control band
+    juce::Colour ink;       // main dark colour (text, filled buttons, dark knobs)
+    juce::Colour inkSoft;   // secondary text
+    juce::Colour line;      // hairlines / borders
+    juce::Colour waveBg;    // waveform display background
+    juce::Colour waveFg;    // waveform colour
 
-    static VoxTheme stutter()   // icy cyan / blue
+    static VoxTheme paper()
     {
-        return { juce::Colour (0xff07142a), juce::Colour (0xff02060f), juce::Colour (0xff0a1a33),
-                 juce::Colour (0xff1d3d66), juce::Colour (0xff4fd2ff), juce::Colour (0xff1f7bff),
-                 juce::Colour (0xffe6f6ff), juce::Colour (0xff7f9cbd) };
+        return { juce::Colour (0xffefeae2), juce::Colour (0xfff5f1eb), juce::Colour (0xffe6e0d7),
+                 juce::Colour (0xff1d1d1b), juce::Colour (0xff66625b), juce::Colour (0xffcdc6bb),
+                 juce::Colour (0xff262826), juce::Colour (0xffc8c6c0) };
     }
 
-    static VoxTheme riser()     // violet / pink
+    static VoxTheme mist()   // cooler grey for the launcher
     {
-        return { juce::Colour (0xff1a0b2e), juce::Colour (0xff07030d), juce::Colour (0xff1c0f30),
-                 juce::Colour (0xff3e2566), juce::Colour (0xfff09cff), juce::Colour (0xff9b5cff),
-                 juce::Colour (0xfff6eaff), juce::Colour (0xffa58cc4) };
+        return { juce::Colour (0xffe9e9e8), juce::Colour (0xfff2f2f1), juce::Colour (0xffdfdfdd),
+                 juce::Colour (0xff1b1b1b), juce::Colour (0xff5f5f5d), juce::Colour (0xffc9c9c6),
+                 juce::Colour (0xff2a2a2a), juce::Colour (0xffcfcfcc) };
     }
 };
 
@@ -27,6 +35,8 @@ public:
     explicit VoxLookAndFeel (const VoxTheme& t);
 
     static juce::Font font (float height, bool bold = false, float kerning = 0.0f);
+    static juce::Font mono (float height);
+    static void drawIcon (juce::Graphics&, const juce::String& name, juce::Rectangle<float> area, juce::Colour);
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider&) override;
@@ -44,7 +54,21 @@ public:
     juce::Font getPopupMenuFont() override;
     void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
 
-    juce::Font getLabelFont (juce::Label&) override;
+    void drawTextEditorOutline (juce::Graphics&, int w, int h, juce::TextEditor&) override;
+    void fillTextEditorBackground (juce::Graphics&, int w, int h, juce::TextEditor&) override;
+
+    void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int w, int h, bool vertical,
+                        int thumbStart, int thumbSize, bool over, bool down) override;
 
     const VoxTheme theme;
 };
+
+// Button properties understood by the look and feel:
+//   "primary" (bool) – dark filled button
+//   "link"    (bool) – text only, no frame
+//   "tab"     (bool) – flat tab, dark when toggled on
+//   "icon"    (string) – "power", "gear", "play", "more", "search" icon drawn instead of / before the text
+//   "align"   ("left") – left aligned text (sidebar items)
+//   "off"     (bool) – dimmed icon/text (e.g. bypassed power button)
+// Slider property:
+//   "dark" (bool) – black knob (hero control)

@@ -76,7 +76,9 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     // ---- capture ----
-    if (capturing.load() && numIn > 0)
+    const bool bypassed = isBypassed();
+
+    if (capturing.load() && numIn > 0 && ! bypassed)
     {
         const bool record = hostPlaying || ! hasTransport;
         if (record)
@@ -102,7 +104,7 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- preview playback (mixed on top of the track) ----
     const juce::SpinLock::ScopedTryLockType lock (clipLock);
-    if (lock.isLocked() && playingClip != nullptr && ! clipFinished.load())
+    if (lock.isLocked() && playingClip != nullptr && ! clipFinished.load() && ! bypassed)
     {
         auto& clip = *playingClip;
         const int len = clip.buffer.getNumSamples();
@@ -135,6 +137,19 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
         playPosSeconds = clipPos / clip.rate;
     }
+}
+
+//==============================================================================
+void VoxProcessorBase::applyPreset (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) presets.size()))
+        return;
+    currentPreset = index;
+    for (auto& [id, value] : presets[(size_t) index].values)
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+    requestRender();
+    sendChangeMessage();
 }
 
 //==============================================================================
@@ -388,7 +403,7 @@ void VoxProcessorBase::stopPlayback()
 //==============================================================================
 juce::File VoxProcessorBase::getRendersFolder() const
 {
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("VoxFX Renders");
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Aeth Renders");
 }
 
 juce::File VoxProcessorBase::exportResult (const juce::File& destination)
@@ -442,6 +457,7 @@ void VoxProcessorBase::getStateInformation (juce::MemoryBlock& destData)
     juce::ValueTree extra ("VOXFX");
     extra.setProperty ("manualBpm", manualBpm.load(), nullptr);
     extra.setProperty ("includeWord", includeWordInExport, nullptr);
+    extra.setProperty ("preset", currentPreset, nullptr);
     extra.setProperty ("selStart", selection.getStart(), nullptr);
     extra.setProperty ("selEnd", selection.getEnd(), nullptr);
 
@@ -483,6 +499,7 @@ void VoxProcessorBase::setStateInformation (const void* data, int sizeInBytes)
 
     manualBpm = (double) extra.getProperty ("manualBpm", 0.0);
     includeWordInExport = (bool) extra.getProperty ("includeWord", false);
+    currentPreset = (int) extra.getProperty ("preset", 0);
 
     const auto audio = extra.getProperty ("audio").toString();
     if (audio.isEmpty()) return;

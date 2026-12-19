@@ -1,12 +1,12 @@
 #pragma once
 
 #include "VoxEditorBase.h"
-#include "RiserProcessor.h"
+#include "InhaleProcessor.h"
 
-class RiserEditor : public VoxEditorBase
+class InhaleEditor : public VoxEditorBase
 {
 public:
-    explicit RiserEditor (RiserProcessor&);
+    explicit InhaleEditor (InhaleProcessor&);
 
 protected:
     void paintBody (juce::Graphics&) override;
@@ -18,15 +18,13 @@ protected:
 private:
     void setSourceMode (int index);
 
-    RiserProcessor& rp;
+    InhaleProcessor& rp;
 
     juce::TextButton vocalButton { "VOCAL" }, instrumentButton { "INSTRUMENT" };
-    juce::Label sourceCaption;
-
-    VoxCombo length;
-    VoxKnob size, tone, width, tremolo, output;
-    VoxCombo tremRate;
+    VoxKnob length, size, tone, width;
     VoxSwitch tremOn, lowCut;
+    VoxKnob tremDepth, tremRate, lowCutFreq, output;
 
-    juce::Rectangle<int> controlsCard, lowCutArea, outputDock, div1, div2;
+    juce::Rectangle<int> sourceCaption, tremArea, lowCutArea, outputArea;
+    int dividerY = 0;
 };

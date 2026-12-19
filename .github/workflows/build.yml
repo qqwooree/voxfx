@@ -36,7 +36,7 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target VoxStutter_All VoxRiser_All Aeth
+        run: cmake --build build --config Release --parallel 4 --target Retake_All Inhale_All Aeth
 
       # ---------------- macOS ----------------
       - name: Aeth.app + installer (.pkg) - macOS
@@ -51,7 +51,7 @@ jobs:
           cd dist
           ditto -c -k --keepParent Aeth.app "Aeth-$VERSION-macOS-app.zip"
           mkdir -p VoxFX-plugins
-          for t in VoxStutter VoxRiser; do
+          for t in Retake Inhale; do
             ditto Aeth.app/Contents/Resources/Plugins/$t.vst3 VoxFX-plugins/$t.vst3
             ditto Aeth.app/Contents/Resources/Plugins/$t.component VoxFX-plugins/$t.component
           done
@@ -65,7 +65,7 @@ jobs:
         run: |
           mkdir -p dist/Aeth/Plugins
           cp build/Aeth_artefacts/Release/Aeth.exe dist/Aeth/
-          for t in VoxStutter VoxRiser; do
+          for t in Retake Inhale; do
             cp -R build/${t}_artefacts/Release/VST3/$t.vst3 dist/Aeth/Plugins/
             cp build/${t}_artefacts/Release/Standalone/$t.exe dist/Aeth/Plugins/
           done
@@ -90,19 +90,19 @@ jobs:
           $p = Start-Process -FilePath dist\Aeth\Aeth.exe -ArgumentList "--aeth-install-all" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
           Get-ChildItem "$env:CommonProgramW6432\VST3" | Where-Object Name -like "Vox*"
-          if (!(Test-Path "$env:CommonProgramW6432\VST3\VoxStutter.vst3")) { exit 1 }
-          if (!(Test-Path "$env:CommonProgramW6432\VST3\VoxRiser.vst3")) { exit 1 }
+          if (!(Test-Path "$env:CommonProgramW6432\VST3\Retake.vst3")) { exit 1 }
+          if (!(Test-Path "$env:CommonProgramW6432\VST3\Inhale.vst3")) { exit 1 }
 
       - name: Smoke test - macOS
         if: runner.os == 'macOS'
         run: |
           dist/Aeth.app/Contents/MacOS/Aeth --aeth-install-all
           ls -la ~/Library/Audio/Plug-Ins/VST3 ~/Library/Audio/Plug-Ins/Components | grep Vox
-          test -d ~/Library/Audio/Plug-Ins/VST3/VoxStutter.vst3
-          test -d ~/Library/Audio/Plug-Ins/Components/VoxRiser.component
-          codesign --verify --deep ~/Library/Audio/Plug-Ins/Components/VoxRiser.component
+          test -d ~/Library/Audio/Plug-Ins/VST3/Retake.vst3
+          test -d ~/Library/Audio/Plug-Ins/Components/Inhale.component
+          codesign --verify --deep ~/Library/Audio/Plug-Ins/Components/Inhale.component
           dist/Aeth.app/Contents/MacOS/Aeth --aeth-uninstall-all
-          test ! -e ~/Library/Audio/Plug-Ins/VST3/VoxStutter.vst3
+          test ! -e ~/Library/Audio/Plug-Ins/VST3/Retake.vst3
 
       - uses: actions/upload-artifact@v4
         with:

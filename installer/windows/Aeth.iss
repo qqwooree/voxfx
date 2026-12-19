@@ -1,4 +1,4 @@
-﻿; Inno Setup script for the Aeth launcher (with VoxStutter / VoxRiser inside).
+﻿; Inno Setup script for the Aeth launcher (with Retake / Inhale inside).
 ;   iscc /DAppVersion=1.0.0 /DSourceDir=<folder with Aeth.exe and Plugins\> /DOutputDir=<out> Aeth.iss
 
 #ifndef AppVersion
@@ -37,8 +37,8 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-russian.InstallPlugins=Сразу установить плагины VST3 (VoxStutter, VoxRiser)
-english.InstallPlugins=Install the VST3 plug-ins now (VoxStutter, VoxRiser)
+russian.InstallPlugins=Сразу установить плагины VST3 (Retake, Inhale)
+english.InstallPlugins=Install the VST3 plug-ins now (Retake, Inhale)
 russian.InstallingPlugins=Установка плагинов...
 english.InstallingPlugins=Installing plug-ins...
 

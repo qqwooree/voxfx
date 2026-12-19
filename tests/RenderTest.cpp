@@ -2,8 +2,8 @@
 // save/restore, and writes PNG snapshots of both editors.
 //   VoxFXTest <input.wav> <outputDir>
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "StutterProcessor.h"
-#include "RiserProcessor.h"
+#include "RetakeProcessor.h"
+#include "InhaleProcessor.h"
 
 static int failures = 0;
 static void check (bool ok, const juce::String& what)
@@ -50,9 +50,9 @@ int main (int argc, char** argv)
     out.createDirectory();
 
     //==============================================================================
-    std::cout << "== Stutter ==" << std::endl;
+    std::cout << "== Retake ==" << std::endl;
     {
-        StutterProcessor p;
+        RetakeProcessor p;
         p.prepareToPlay (48000.0, 512);
         p.setManualBpm (141.0);
         check (p.loadFile (input), "load file");
@@ -65,14 +65,14 @@ int main (int argc, char** argv)
         p.renderNow();
         const int step = VoxDSP::beatsToSamples (0.25, 141.0, p.getSourceRate());
         check (p.getResult().getNumSamples() == 4 * step + sel.getLength(), "default render length = 4 x 1/16 + word");
-        check (p.exportResult (out.getChildFile ("stutter_default.wav")).existsAsFile(), "export default");
+        check (p.exportResult (out.getChildFile ("retake_default.wav")).existsAsFile(), "export default");
 
         setParam (p, "repeats", 4);   // 8
         setParam (p, "rate", 5);      // 1/32
         setParam (p, "fadeIn", 0.8f);
         setParam (p, "pan", 0.7f);
         p.renderNow();
-        check (p.exportResult (out.getChildFile ("stutter_8x32_fade_pan.wav")).existsAsFile(), "export 8 x 1/32 + fade + pan");
+        check (p.exportResult (out.getChildFile ("retake_8x32_fade_pan.wav")).existsAsFile(), "export 8 x 1/32 + fade + pan");
 
         setParam (p, "repeats", 2);   // 4
         setParam (p, "rate", 3);      // 1/16
@@ -83,7 +83,7 @@ int main (int argc, char** argv)
         check (p.getResultPreRoll() > 0, "backverb adds pre-roll");
         const float pk = VoxDSP::peak (p.getResult());
         check (pk > 0.05f && pk <= 0.99f, "level sane: peak " + juce::String (pk, 3));
-        check (p.exportResult (out.getChildFile ("stutter_all_fx.wav")).existsAsFile(), "export with all effects");
+        check (p.exportResult (out.getChildFile ("retake_all_fx.wav")).existsAsFile(), "export with all effects");
 
         // capture through processBlock (no playhead = standalone behaviour)
         const auto srcCopy = p.getSource();
@@ -103,22 +103,47 @@ int main (int argc, char** argv)
         // state round trip
         juce::MemoryBlock state;
         p.getStateInformation (state);
-        StutterProcessor p2;
+        RetakeProcessor p2;
         p2.setStateInformation (state.getData(), (int) state.getSize());
         check (p2.hasSource() && p2.getSource().getNumSamples() == p.getSource().getNumSamples(), "state restore keeps audio ("
                + juce::String ((int) state.getSize() / 1024) + " KB)");
         check (p2.getSelection() == p.getSelection(), "state restore keeps selection");
         check (p2.apvts.getRawParameterValue ("verbOn")->load() > 0.5f, "state restore keeps parameters");
 
+        // factory preset: "Machine Gun" = 16 x 1/32
+        p.applyPreset (2);
+        p.renderNow();
+        const int step32 = VoxDSP::beatsToSamples (0.125, 141.0, p.getSourceRate());
+        check (p.getNumPrograms() == 6 && p.getProgramName (2) == "Machine Gun", "presets exposed as programs");
+        check (p.getResult().getNumSamples() == 16 * step32 + p.getSelection().getLength(), "preset Machine Gun = 16 x 1/32 + word");
+
+        // bypass: capture is ignored while bypassed
+        check (p.getBypassParameter() != nullptr, "host bypass parameter");
+        p.getBypassParameter()->setValueNotifyingHost (1.0f);
+        const int before = p.getSource().getNumSamples();
+        p.startCapture();
+        for (int i = 0; i < 20; ++i)
+        {
+            juce::AudioBuffer<float> block (2, 512);
+            block.copyFrom (0, 0, srcCopy, 0, i * 512, 512);
+            block.copyFrom (1, 0, srcCopy, 1, i * 512, 512);
+            p.processBlock (block, midi);
+        }
+        p.stopCapture();
+        check (p.getSource().getNumSamples() == before, "bypassed plug-in does not capture");
+        p.getBypassParameter()->setValueNotifyingHost (0.0f);
+
+        p.applyPreset (4);   // Dreamy Echo for the screenshot
         p.selectWord (0);
         pickWord (p);
-        snapshot (p, out.getChildFile ("ui_stutter.png"));
+        p.renderNow();
+        snapshot (p, out.getChildFile ("ui_retake.png"));
     }
 
     //==============================================================================
-    std::cout << "== Riser ==" << std::endl;
+    std::cout << "== Inhale ==" << std::endl;
     {
-        RiserProcessor p;
+        InhaleProcessor p;
         p.prepareToPlay (48000.0, 512);
         p.setManualBpm (141.0);
         check (p.loadFile (input), "load file");
@@ -130,7 +155,7 @@ int main (int argc, char** argv)
         const float first = VoxDSP::peak (r, 0, bar / 4);
         const float last = VoxDSP::peak (r, bar * 3 / 4, bar / 4);
         check (last > first * 2.0f, "swells up towards the word (first quarter " + juce::String (first, 3) + ", last quarter " + juce::String (last, 3) + ")");
-        check (p.exportResult (out.getChildFile ("riser_1bar.wav")).existsAsFile(), "export 1 bar");
+        check (p.exportResult (out.getChildFile ("inhale_1bar.wav")).existsAsFile(), "export 1 bar");
 
         setParam (p, "length", 4);  // 2 bars
         setParam (p, "size", 0.9f);
@@ -139,7 +164,7 @@ int main (int argc, char** argv)
         setParam (p, "lowCut", 1);
         p.renderNow();
         check (p.getResult().getNumSamples() == bar * 2, "2 bars length");
-        check (p.exportResult (out.getChildFile ("riser_2bar_trem.wav")).existsAsFile(), "export 2 bars + tremolo + low cut");
+        check (p.exportResult (out.getChildFile ("inhale_2bar_trem.wav")).existsAsFile(), "export 2 bars + tremolo + low cut");
 
         setParam (p, "source", 1);
         setParam (p, "tremOn", 0);
@@ -148,12 +173,12 @@ int main (int argc, char** argv)
         p.setIncludeWordInExport (true);
         p.renderNow();
         check (p.getResult().getNumSamples() == bar + p.getSelection().getLength(), "include-word export = swell + word");
-        check (p.exportResult (out.getChildFile ("riser_instrument_with_word.wav")).existsAsFile(), "export instrument + word");
+        check (p.exportResult (out.getChildFile ("inhale_instrument_with_word.wav")).existsAsFile(), "export instrument + word");
         p.setIncludeWordInExport (false);
         setParam (p, "source", 0);
         setParam (p, "length", 3);
         p.renderNow();
-        snapshot (p, out.getChildFile ("ui_riser.png"));
+        snapshot (p, out.getChildFile ("ui_inhale.png"));
     }
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "FAILURES: " + std::to_string (failures)) << std::endl;

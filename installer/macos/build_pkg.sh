@@ -15,7 +15,7 @@ APP="$WORK/root/Aeth.app"
 ditto "$BUILD/Aeth_artefacts/Release/Aeth.app" "$APP"
 PAYLOAD="$APP/Contents/Resources/Plugins"
 mkdir -p "$PAYLOAD"
-for t in VoxStutter VoxRiser; do
+for t in Retake Inhale; do
     for p in "$BUILD/${t}_artefacts/Release/VST3/$t.vst3" \
              "$BUILD/${t}_artefacts/Release/AU/$t.component" \
              "$BUILD/${t}_artefacts/Release/Standalone/$t.app"; do
