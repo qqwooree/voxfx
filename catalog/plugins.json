@@ -1,8 +1,9 @@
 {
   "launcher": {
-    "version": "1.1.0",
-    "notes": "Online catalog: new plug-ins and updates arrive without reinstalling Aeth.",
-    "homepage": "https://qqwooree.github.io/aeth/"
+    "version": "1.2.0",
+    "notes": "New dark design, launch animation, Russian interface.",
+    "homepage": "https://qqwooree.github.io/aeth/",
+    "notes_ru": "Новый тёмный дизайн, анимация запуска и интерфейс на русском."
   },
   "plugins": [
     {
@@ -19,7 +20,10 @@
         "VST3",
         "AU",
         "App"
-      ]
+      ],
+      "category_ru": "Вокальный плагин",
+      "description_ru": "Статтер «I-I-I-I’m» ровно в темп бита: записал фразу, выбрал слово — Retake повторит его начало. Хорус, телефон, реверб и 6 пресетов.",
+      "changelog_ru": "Новый светлый дизайн, заводские пресеты, обход (bypass) и громкость повторов."
     },
     {
       "id": "inhale",
@@ -35,7 +39,10 @@
         "VST3",
         "AU",
         "App"
-      ]
+      ],
+      "category_ru": "Вокальный плагин",
+      "description_ru": "Перевёрнутый реверб, который «вдыхает» прямо в слово и заканчивается точно на нём. Длина в тактах, тремоло в темп, работает и на инструментах.",
+      "changelog_ru": "Новый светлый дизайн, заводские пресеты, обход (bypass) и настраиваемый срез низов."
     }
   ]
 }

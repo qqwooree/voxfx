@@ -6,7 +6,7 @@
 
 * Packages are looked up in --packages by name:
     <Name>-<version>-<mac|win|linux>.zip      plug-in package
-    <id>-thumb.jpg                            card image
+    <id>-thumb.jpg, <id>-art.jpg              card images (Aeth 1.1 / 1.2+)
     Aeth-<version>-macOS.pkg / Aeth-<version>-Windows-Setup.exe   launcher installers
 * A plug-in whose version did not change keeps the files (URL + hash) of the
   previous catalog, so users only get an update when the version goes up.
@@ -92,13 +92,14 @@ def main():
                 pkg = old.get("packages", {}).get(plat)
             if pkg:
                 entry["packages"][plat] = pkg
-        thumb = package(a.packages, f"{p['id']}-thumb.jpg", a.base_url)
-        if thumb and old.get("thumb", {}).get("sha256") == thumb["sha256"]:
-            thumb = old["thumb"]          # unchanged image: keep the old address
-        if thumb is None:
-            thumb = old.get("thumb")
-        if thumb:
-            entry["thumb"] = thumb
+        for key in ("thumb", "art"):       # thumb: Aeth 1.1 card image, art: Aeth 1.2+ card artwork
+            img = package(a.packages, f"{p['id']}-{key}.jpg", a.base_url)
+            if img and old.get(key, {}).get("sha256") == img["sha256"]:
+                img = old[key]                # unchanged image: keep the old address
+            if img is None:
+                img = old.get(key)
+            if img:
+                entry[key] = img
         if not entry["packages"]:
             print(f"warning: {p['id']} has no packages and is hidden from the launcher", file=sys.stderr)
         plugins.append(entry)

@@ -89,7 +89,9 @@ juce::Result AethCatalog::parse (const juce::String& json, AethCatalog& out)
 
     const auto launcher = root.getProperty ("launcher", {});
     out.launcherVersion = launcher.getProperty ("version", {}).toString();
-    out.launcherNotes = launcher.getProperty ("notes", {}).toString();
+    out.launcherNotes = launcher.getProperty ("notes_ru", {}).toString();
+    if (out.launcherNotes.isEmpty())
+        out.launcherNotes = launcher.getProperty ("notes", {}).toString();
     out.homepage = launcher.getProperty ("homepage", {}).toString();
     out.launcherPackages = parsePackages (launcher.getProperty ("packages", {}));
 
@@ -103,17 +105,26 @@ juce::Result AethCatalog::parse (const juce::String& json, AethCatalog& out)
             // ids and names end up in file names: only allow plain characters
             if (! isSafeId (p.id) || ! isSafeName (p.name))
                 continue;
-            p.tagline = v.getProperty ("tagline", {}).toString();
-            p.description = v.getProperty ("description", {}).toString();
+            // the launcher speaks Russian: prefer the "_ru" texts when the catalog has them
+            auto text = [&v] (const char* key)
+            {
+                const auto ru = v.getProperty (juce::Identifier (juce::String (key) + "_ru"), {}).toString();
+                return ru.isNotEmpty() ? ru : v.getProperty (key, {}).toString();
+            };
+            p.tagline = text ("tagline");
+            p.description = text ("description");
             p.version = v.getProperty ("version", {}).toString();
-            p.category = v.getProperty ("category", {}).toString();
-            p.changelog = v.getProperty ("changelog", {}).toString();
+            p.category = text ("category");
+            p.changelog = text ("changelog");
             p.released = v.getProperty ("released", {}).toString();
             p.minLauncher = v.getProperty ("minLauncher", {}).toString();
             if (auto* f = v.getProperty ("formats", {}).getArray())
                 for (auto& x : *f)
                     p.formats.add (x.toString());
             p.thumb = parsePackage (v.getProperty ("thumb", {}));
+            p.art = parsePackage (v.getProperty ("art", {}));
+            if (! AethSecurity::isTrustedUrl (juce::URL (p.thumb.url))) p.thumb = {};
+            if (! AethSecurity::isTrustedUrl (juce::URL (p.art.url)))   p.art = {};
             p.packages = parsePackages (v.getProperty ("packages", {}));
             out.plugins.push_back (std::move (p));
         }

@@ -16,7 +16,8 @@ struct AethPlugin
 {
     juce::String id, name, tagline, description, version, category, changelog, released, minLauncher;
     juce::StringArray formats;
-    AethPackage thumb;
+    AethPackage thumb;   // small card image (Aeth 1.1)
+    AethPackage art;     // large card artwork (Aeth 1.2+)
     std::map<juce::String, AethPackage> packages;   // "mac", "win", "linux"
 
     const AethPackage* packageForThisPlatform() const;

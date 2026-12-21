@@ -18,11 +18,12 @@ public:
         args.removeEmptyStrings();
         for (auto& a : args) a = a.unquoted();
 
-        // --aeth-snapshot <file.png> [library|discover|downloads|settings]  (testing / screenshots)
+        // --aeth-snapshot <file.png> [plugins|updates|downloads|settings]  (testing / screenshots)
         if (args[0] == "--aeth-snapshot" && args.size() > 1)
         {
+            Animated::instantMode = true;
             MainComponent mc (true);
-            if (args[2] == "discover") mc.showPage (MainComponent::Page::discover);
+            if (args[2] == "updates") mc.showPage (MainComponent::Page::updates);
             if (args[2] == "downloads") mc.showPage (MainComponent::Page::downloads);
             if (args[2] == "settings") mc.showPage (MainComponent::Page::settings);
             auto img = mc.createComponentSnapshot (mc.getLocalBounds(), true, 2.0f);
@@ -30,6 +31,23 @@ public:
             out.deleteFile();
             juce::FileOutputStream os (out);
             juce::PNGImageFormat().writeImageToStream (img, os);
+            return finish (0);
+        }
+
+        // --aeth-splash-frames <out-prefix> t1 t2 ...: renders frames of the launch animation (testing)
+        if (args[0] == "--aeth-splash-frames" && args.size() > 2)
+        {
+            SplashComponent splash;
+            splash.setSize (1180, 780);
+            for (int i = 2; i < args.size(); ++i)
+            {
+                splash.setTime (args[i].getDoubleValue());
+                auto img = splash.createComponentSnapshot (splash.getLocalBounds(), true, 1.0f);
+                juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (args[1] + args[i] + ".png"));
+                out.deleteFile();
+                juce::FileOutputStream os (out);
+                juce::PNGImageFormat().writeImageToStream (img, os);
+            }
             return finish (0);
         }
 
@@ -106,14 +124,16 @@ private:
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        MainWindow() : DocumentWindow ("Aeth", juce::Colour (0xffe9e9e8), DocumentWindow::allButtons)
+        MainWindow() : DocumentWindow ("Aeth", AethColours::bg, DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
-            setContentOwned (new MainComponent(), true);
+            auto* mc = new MainComponent();
+            setContentOwned (mc, true);
             setResizable (true, false);
-            setResizeLimits (900, 620, 2400, 1600);
+            setResizeLimits (1000, 660, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
+            mc->playSplash();
         }
 
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
@@ -138,8 +158,8 @@ private:
             {
                 stopTimer();
                 snap ("-downloads.png");
-                mc.showPage (MainComponent::Page::library);
-                snap ("-library.png");
+                mc.showPage (MainComponent::Page::plugins);
+                snap ("-plugins.png");
                 int failed = 0;
                 for (auto& j : mc.downloads.getJobs())
                 {

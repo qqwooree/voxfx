@@ -65,6 +65,7 @@ jobs:
         run: |
           for p in $PLUGINS; do tools/package_plugin.sh "${p%%:*}" "${p##*:}" build dist; done
           for f in catalog/thumbs/*.jpg; do cp "$f" "dist/$(basename "$f" .jpg)-thumb.jpg"; done
+          for f in catalog/art/*.jpg; do cp "$f" "dist/$(basename "$f" .jpg)-art.jpg"; done
           ls -la dist
 
       # ---------------- launcher installers ----------------
@@ -224,7 +225,8 @@ jobs:
           urls = [p["url"] for p in c["launcher"].get("packages", {}).values()]
           for pl in c["plugins"]:
               urls += [p["url"] for p in pl.get("packages", {}).values()]
-              if "thumb" in pl: urls.append(pl["thumb"]["url"])
+              for key in ("thumb", "art"):
+                  if key in pl: urls.append(pl[key]["url"])
           for u in urls:
               if u.startswith(base):
                   shutil.copy(os.path.join("dist", u[len(base):]), "upload/")
