@@ -1,5 +1,4 @@
 #include "AethStyle.h"
-#include "VoxLookAndFeel.h"
 #include "BinaryData.h"
 
 using namespace AethColours;
@@ -31,138 +30,13 @@ static juce::Font makeFont (const char* file, float height, float tracking)
     return juce::Font (juce::FontOptions (height)).withExtraKerningFactor (tracking);
 }
 
-juce::Font AethFonts::display (float height, float tracking, int weight)
-{
-    return makeFont (weight >= 600 ? "Unbounded-700.ttf" : "Unbounded-500.ttf", height, tracking);
-}
+juce::Font AethFonts::display (float height, float tracking) { return makeFont ("InterTight-800.ttf", height, tracking); }
 
 juce::Font AethFonts::body (float height, int weight, float tracking)
 {
-    const char* file = weight >= 800 ? "Manrope-800.ttf"
-                     : weight >= 700 ? "Manrope-700.ttf"
-                     : weight >= 600 ? "Manrope-600.ttf"
-                     : weight >= 500 ? "Manrope-500.ttf" : "Manrope-400.ttf";
+    const char* file = weight >= 700 ? "Inter-700.ttf" : weight >= 600 ? "Inter-600.ttf"
+                     : weight >= 500 ? "Inter-500.ttf" : "Inter-400.ttf";
     return makeFont (file, height, tracking);
-}
-
-//==============================================================================
-juce::Path aethStarPath (juce::Point<float> c, float rx, float ry)
-{
-    const juce::Point<float> tips[] = { { c.x, c.y - ry }, { c.x + rx, c.y }, { c.x, c.y + ry }, { c.x - rx, c.y } };
-    const float inner = 0.16f;
-    juce::Path p;
-    p.startNewSubPath (tips[0]);
-    for (int i = 0; i < 4; ++i)
-    {
-        const auto a = tips[i], b = tips[(i + 1) % 4];
-        const juce::Point<float> ctrl (c.x + (a.x + b.x - 2.0f * c.x) * inner, c.y + (a.y + b.y - 2.0f * c.y) * inner);
-        p.quadraticTo (ctrl, b);
-    }
-    p.closeSubPath();
-    return p;
-}
-
-void drawAethMark (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour colour, float ring, float star, float bar)
-{
-    const float w = juce::jmax (1.2f, r * 0.085f);
-
-    if (ring > 0.0f)
-    {
-        g.setColour (colour);
-        if (ring >= 0.999f)
-            g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, w);
-        else
-        {
-            juce::Path arc;
-            arc.addCentredArc (c.x, c.y, r, r, 0.0f, 0.0f, ring * juce::MathConstants<float>::twoPi, true);
-            g.strokePath (arc, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-    }
-
-    if (star > 0.0f)
-    {
-        const float s = 0.55f + 0.45f * star;
-        g.setColour (colour.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, star * 1.4f)));
-        g.fillPath (aethStarPath ({ c.x, c.y - r * 0.10f }, r * 0.25f * s, r * 0.40f * s));
-    }
-
-    if (bar > 0.0f)
-    {
-        const float half = r * 0.70f * bar, y = c.y + r * 0.36f, th = juce::jmax (1.0f, r * 0.06f);
-        juce::ColourGradient grad (colour.withAlpha (0.0f), c.x - half, y, colour.withAlpha (0.0f), c.x + half, y, false);
-        grad.addColour (0.5, colour);
-        grad.addColour (0.2, colour.withMultipliedAlpha (0.6f));
-        grad.addColour (0.8, colour.withMultipliedAlpha (0.6f));
-        g.setGradientFill (grad);
-        g.fillRoundedRectangle (c.x - half, y - th * 0.5f, half * 2.0f, th, th * 0.5f);
-    }
-}
-
-void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<float> r, juce::Colour c)
-{
-    const float s = juce::jmin (r.getWidth(), r.getHeight());
-    const auto cx = r.getCentreX(), cy = r.getCentreY();
-    const juce::PathStrokeType stroke (s * 0.085f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    g.setColour (c);
-
-    if (name == "folder")
-    {
-        juce::Path p;
-        p.startNewSubPath (cx - s * 0.42f, cy - s * 0.26f);
-        p.lineTo (cx - s * 0.12f, cy - s * 0.26f);
-        p.lineTo (cx - s * 0.02f, cy - s * 0.14f);
-        p.lineTo (cx + s * 0.42f, cy - s * 0.14f);
-        p.lineTo (cx + s * 0.42f, cy + s * 0.32f);
-        p.lineTo (cx - s * 0.42f, cy + s * 0.32f);
-        p.closeSubPath();
-        g.strokePath (p, stroke);
-    }
-    else if (name == "plus" || name == "close")
-    {
-        juce::Path p;
-        p.startNewSubPath (cx - s * 0.3f, cy); p.lineTo (cx + s * 0.3f, cy);
-        p.startNewSubPath (cx, cy - s * 0.3f); p.lineTo (cx, cy + s * 0.3f);
-        if (name == "close")
-            p.applyTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi / 4.0f, cx, cy));
-        g.strokePath (p, stroke);
-    }
-    else if (name == "refresh")
-    {
-        juce::Path p;
-        p.addCentredArc (cx, cy, s * 0.32f, s * 0.32f, 0.0f, 0.5f, 5.4f, true);
-        g.strokePath (p, stroke);
-        const auto tip = juce::Point<float> (cx, cy).getPointOnCircumference (s * 0.32f, 0.5f);
-        juce::Path head;
-        head.addTriangle (tip.x - s * 0.02f, tip.y - s * 0.16f, tip.x + s * 0.16f, tip.y + s * 0.02f, tip.x - s * 0.1f, tip.y + s * 0.1f);
-        g.fillPath (head);
-    }
-    else if (name == "shield")
-    {
-        juce::Path p;
-        p.startNewSubPath (cx, cy - s * 0.42f);
-        p.lineTo (cx + s * 0.34f, cy - s * 0.28f);
-        p.quadraticTo (cx + s * 0.34f, cy + s * 0.22f, cx, cy + s * 0.42f);
-        p.quadraticTo (cx - s * 0.34f, cy + s * 0.22f, cx - s * 0.34f, cy - s * 0.28f);
-        p.closeSubPath();
-        g.strokePath (p, stroke);
-        juce::Path tick;
-        tick.startNewSubPath (cx - s * 0.13f, cy);
-        tick.lineTo (cx - s * 0.02f, cy + s * 0.11f);
-        tick.lineTo (cx + s * 0.15f, cy - s * 0.1f);
-        g.strokePath (tick, stroke);
-    }
-    else if (name == "spark")
-        g.fillPath (aethStarPath ({ cx, cy }, s * 0.3f, s * 0.46f));
-    else if (name == "plugins")
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            const float x = cx + (i % 2 == 0 ? -1.0f : 1.0f) * s * 0.2f, y = cy + (i < 2 ? -1.0f : 1.0f) * s * 0.2f;
-            g.drawRoundedRectangle (x - s * 0.15f, y - s * 0.15f, s * 0.3f, s * 0.3f, s * 0.07f, s * 0.08f);
-        }
-    }
-    else
-        VoxLookAndFeel::drawIcon (g, name, r, c);
 }
 
 //==============================================================================
@@ -172,155 +46,530 @@ void Animated::kick()
 {
     if (instantMode)
     {
-        for (int i = 0; i < 200 && animate (1.0); ++i) {}
+        for (int i = 0; i < 100 && animate (0.5); ++i) {}
         comp.repaint();
         return;
     }
     if (vblank == nullptr)
         vblank = std::make_unique<juce::VBlankAttachment> (&comp, [this]
         {
+            if (! running) return;
             const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-            const double dt = last > 0.0 ? juce::jlimit (0.001, 0.05, now - last) : 1.0 / 60.0;
+            const double dt = last > 0.0 ? juce::jlimit (0.001, 0.04, now - last) : 1.0 / 60.0;
             last = now;
-            if (running && ! animate (dt))
+            if (! animate (dt))
+            {
                 running = false;
-            if (! running)
                 last = 0.0;
+            }
         });
     running = true;
+}
+
+//==============================================================================
+juce::Component* Layer::moving = nullptr;
+
+void Layer::move (juce::Component& c, float dx, float dy, float alpha)
+{
+    const bool still = std::abs (dx) < 0.02f && std::abs (dy) < 0.02f;
+    if (still && alpha >= 0.999f)
+    {
+        c.setTransform ({});
+        c.setAlpha (1.0f);
+        c.setCachedComponentImage (nullptr);
+        return;
+    }
+    if (c.getCachedComponentImage() == nullptr)
+        c.setCachedComponentImage (new Layer (c));
+    const juce::ScopedValueSetter<juce::Component*> svs (moving, &c);
+    c.setAlpha (juce::jlimit (0.0f, 1.0f, alpha));
+    c.setTransform (still ? juce::AffineTransform() : juce::AffineTransform::translation (dx, dy));
+}
+
+void Layer::paint (juce::Graphics& g)
+{
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto bounds = owner.getLocalBounds();
+    const auto px = bounds * scale;
+    if (px.isEmpty()) return;
+
+    if (image.isNull() || image.getBounds() != px)
+    {
+        image = juce::Image (juce::Image::ARGB, px.getWidth(), px.getHeight(), true);
+        valid.clear();
+    }
+    if (! valid.containsRectangle (bounds))
+    {
+        juce::Graphics ig (image);
+        auto& lg = ig.getInternalContext();
+        lg.addTransform (juce::AffineTransform::scale (scale));
+        for (auto& r : valid)
+            lg.excludeClipRectangle (r);
+        lg.setFill (juce::Colours::transparentBlack);
+        lg.fillRect (bounds, true);
+        lg.setFill (juce::Colours::black);
+        owner.paintEntireComponent (ig, true);
+        valid = bounds;
+    }
+    g.setColour (juce::Colours::black.withAlpha (owner.getAlpha()));
+    g.drawImageTransformed (image, juce::AffineTransform::scale ((float) bounds.getWidth() / (float) px.getWidth(),
+                                                                 (float) bounds.getHeight() / (float) px.getHeight()));
+}
+
+//==============================================================================
+Mover::Mover (juce::Component& c, float s) : Animated (c), target (c), speed (s)
+{
+    a.snap (1.0f);
+    x.omega = y.omega = a.omega = s;
+}
+
+void Mover::enter (juce::Point<float> from, double delay, bool fade)
+{
+    const bool fresh = ! target.isVisible() || a.value < 0.01f;
+    if (fresh)
+    {
+        x.snap (from.x);
+        y.snap (from.y);
+        a.snap (fade ? 0.0f : 1.0f);
+        wait = delay;
+        Layer::move (target, x.value, y.value, a.value);
+    }
+    leaving = false;
+    x.omega = y.omega = a.omega = speed;
+    x.target = y.target = 0.0f;
+    a.target = 1.0f;
+    target.setVisible (true);
+    active = true;
+    kick();
+}
+
+void Mover::leave (juce::Point<float> to)
+{
+    if (! target.isVisible()) return;
+    leaving = active = true;
+    wait = 0.0;
+    x.omega = y.omega = a.omega = speed * 1.7f;
+    x.target = to.x;
+    y.target = to.y;
+    a.target = 0.0f;
+    kick();
+}
+
+void Mover::place (juce::Rectangle<int> r, bool glide)
+{
+    const auto old = target.getPosition();
+    if (target.getBounds() == r) return;
+    target.setBounds (r);
+    if (glide && target.isVisible() && ! leaving && ! instantMode)
+    {
+        x.value += (float) (old.x - r.getX());
+        y.value += (float) (old.y - r.getY());
+        active = true;
+        Layer::move (target, x.value, y.value, a.value);
+        kick();
+    }
+}
+
+void Mover::settle()
+{
+    wait = 0.0;
+    for (auto* s : { &x, &y, &a }) s->snap (s->target);
+    kick();
+}
+
+bool Mover::animate (double dt)
+{
+    if (! active) return false;
+    if (wait > 0.0) { wait -= dt; return true; }
+    bool busy = x.tick (dt);
+    busy = y.tick (dt) || busy;
+    busy = a.tick (dt) || busy;
+    if (leaving && a.value < 0.004f) busy = false;
+    if (! busy)
+    {
+        active = false;
+        if (leaving)
+        {
+            leaving = false;
+            target.setVisible (false);
+            x.snap (0.0f); y.snap (0.0f); a.snap (1.0f);
+        }
+    }
+    Layer::move (target, x.value, y.value, a.value);
+    return busy;
+}
+
+//==============================================================================
+// The word as outlines for a mark of radius 1, so it scales without a wobble.
+static const std::array<juce::Path, 4>& wordPaths()
+{
+    static const auto paths = []
+    {
+        std::array<juce::Path, 4> out;
+        const auto f = AethFonts::display (100.0f, -0.005f);
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (f, "AETH", 0.0f, 0.0f);
+        juce::Path cap;
+        ga.createPath (cap);
+        const auto b = cap.getBounds();
+        const float k = 1.94f / b.getHeight();                 // cap height against the radius
+        for (int i = 0; i < juce::jmin (4, ga.getNumGlyphs()); ++i)
+        {
+            ga.getGlyph (i).createPath (out[(size_t) i]);
+            out[(size_t) i].applyTransform (juce::AffineTransform::translation (-b.getX(), -b.getCentreY()).scaled (k));
+        }
+        return out;
+    }();
+    return paths;
+}
+
+float AethLockup::width (float r) { return r * (1.0f + 1.92f + wordPaths()[3].getBounds().getRight()); }
+
+void AethLockup::draw (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour colour) const
+{
+    g.setColour (colour);
+    const float w = r * 0.13f, mid = r - w * 0.5f;
+    if (ring > 0.0f)
+    {
+        juce::Path p;
+        if (ring >= 0.9995f) p.addEllipse (c.x - mid, c.y - mid, mid * 2.0f, mid * 2.0f);
+        else                 p.addCentredArc (c.x, c.y, mid, mid, 0.0f, 0.0f, juce::MathConstants<float>::twoPi * ring, true);
+        g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    if (fill > 0.0f)
+    {
+        // the left half fills from the bottom up
+        const float in = r - w * 0.4f, top = c.y + in - 2.0f * in * fill;
+        juce::Path half;
+        const float a0 = std::acos (juce::jlimit (-1.0f, 1.0f, (c.y - top) / in));   // angle from 12 o'clock
+        half.addCentredArc (c.x, c.y, in, in, 0.0f, juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi - a0, true);
+        half.lineTo (c.x, top);
+        half.closeSubPath();
+        g.fillPath (half);
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        const float v = letters[i];
+        if (v <= 0.001f) continue;
+        const auto t = juce::AffineTransform::scale (r).translated (c.x + wordStart (r), c.y + (1.0f - v) * r * 2.2f);
+        if (v < 0.999f)
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.reduceClipRegion (juce::Rectangle<float> (c.x + r, c.y - r * 1.3f, r * 12.0f, r * 2.35f).getSmallestIntegerContainer());
+            g.fillPath (wordPaths()[(size_t) i], t);
+        }
+        else
+            g.fillPath (wordPaths()[(size_t) i], t);
+    }
+}
+
+//==============================================================================
+static juce::Path svg (const char* d) { return juce::Drawable::parseSVGPath (d); }
+
+void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<float> r, juce::Colour colour, float m, float stroke)
+{
+    const float s = juce::jmin (r.getWidth(), r.getHeight()) / 24.0f;
+    const auto place = juce::AffineTransform::translation (-12.0f, -12.0f).scaled (s).translated (r.getCentre());
+    const juce::PathStrokeType pen (stroke * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (colour);
+    auto line = [&] (const juce::Path& p, juce::AffineTransform t = {}) { g.strokePath (p, pen, t.followedBy (place)); };
+    auto solid = [&] (const juce::Path& p, juce::AffineTransform t = {}) { g.fillPath (p, t.followedBy (place)); };
+    const float bump = std::sin (Ease::clamp01 (m) * juce::MathConstants<float>::pi);   // there and back
+
+    if (name == "library")
+    {
+        static const auto top = svg ("M12 3L21 7.6L12 12.2L3 7.6Z"), low = svg ("M3 12L12 16.6L21 12");
+        line (top, juce::AffineTransform::translation (0.0f, -1.6f * m));
+        line (low);
+        line (low, juce::AffineTransform::translation (0.0f, 4.4f + 1.6f * m));
+    }
+    else if (name == "discover")
+    {
+        static const auto needle = svg ("M15.8 8.2L13.6 13.6L8.2 15.8L10.4 10.4Z");
+        juce::Path ring; ring.addEllipse (3.0f, 3.0f, 18.0f, 18.0f);
+        line (ring);
+        line (needle, juce::AffineTransform::rotation (juce::MathConstants<float>::pi * m, 12.0f, 12.0f));
+    }
+    else if (name == "search")
+    {
+        juce::Path p; p.addEllipse (4.0f, 4.0f, 13.0f, 13.0f);
+        p.startNewSubPath (15.4f, 15.4f); p.lineTo (20.5f, 20.5f);
+        line (p, juce::AffineTransform::rotation (-0.35f * bump, 12.0f, 12.0f));
+    }
+    else if (name == "download")
+    {
+        static const auto arrow = svg ("M12 3.5V15M7.4 10.6L12 15.2L16.6 10.6"), tray = svg ("M3.8 14.5V20H20.2V14.5");
+        line (arrow, juce::AffineTransform::translation (0.0f, 2.4f * bump));
+        line (tray);
+    }
+    else if (name == "gear")
+    {
+        static const auto gear = []
+        {
+            juce::Path p;
+            for (int i = 0; i < 240; ++i)
+            {
+                const float a = juce::MathConstants<float>::twoPi * (float) i / 240.0f;
+                const float rad = 7.9f + 1.25f * std::tanh (3.2f * std::cos (8.0f * a));
+                const juce::Point<float> q (12.0f + rad * std::sin (a), 12.0f - rad * std::cos (a));
+                if (i == 0) p.startNewSubPath (q); else p.lineTo (q);
+            }
+            p.closeSubPath();
+            p.addEllipse (9.0f, 9.0f, 6.0f, 6.0f);
+            return p;
+        }();
+        line (gear, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+    }
+    else if (name == "refresh")
+    {
+        static const auto arc = []
+        {
+            juce::Path p;
+            p.addCentredArc (12.0f, 12.0f, 7.8f, 7.8f, 0.0f, 0.95f, 5.9f + 0.6f, true);
+            const juce::Point<float> tip = juce::Point<float> (12.0f, 12.0f).getPointOnCircumference (7.8f, 6.5f);
+            p.startNewSubPath (tip.x - 3.6f, tip.y - 3.4f); p.lineTo (tip); p.lineTo (tip.x - 4.0f, tip.y + 2.9f);
+            return p;
+        }();
+        line (arc, juce::AffineTransform::rotation (juce::MathConstants<float>::twoPi * m, 12.0f, 12.0f));
+    }
+    else if (name == "more")
+    {
+        for (int i = -1; i <= 1; ++i)
+        {
+            juce::Path p;
+            const float y = 12.0f - 2.0f * std::sin (Ease::clamp01 (m * 1.6f - 0.3f * (float) (i + 1)) * juce::MathConstants<float>::pi);
+            p.addEllipse (12.0f + (float) i * 6.2f - 1.75f, y - 1.75f, 3.5f, 3.5f);
+            solid (p);
+        }
+    }
+    else if (name == "play")
+    {
+        static const auto p = svg ("M8 5.4C8 4.5 9 4 9.7 4.5L19 11.1C19.7 11.6 19.7 12.4 19 12.9L9.7 19.5C9 20 8 19.5 8 18.6Z");
+        solid (p, juce::AffineTransform::translation (1.4f * bump, 0.0f));
+    }
+    else if (name == "check" || name == "ok")
+    {
+        juce::Path tick, part;
+        tick.startNewSubPath (7.6f, 12.4f); tick.lineTo (10.8f, 15.5f); tick.lineTo (16.6f, 9.0f);
+        if (name == "ok") { juce::Path c; c.addEllipse (2.8f, 2.8f, 18.4f, 18.4f); line (c); }
+        line (tick);
+    }
+    else if (name == "folder")
+    {
+        static const auto p = svg ("M3 7C3 5.9 3.9 5 5 5H9.2L11.4 7.4H19C20.1 7.4 21 8.3 21 9.4V17C21 18.1 20.1 19 19 19H5C3.9 19 3 18.1 3 17Z");
+        line (p, juce::AffineTransform::translation (0.0f, -1.2f * bump));
+    }
+    else if (name == "trash")
+    {
+        static const auto lid = svg ("M4 6.5H20M9 6.5V4H15V6.5"), can = svg ("M6 6.5L7 20H17L18 6.5M10 10.5V16M14 10.5V16");
+        line (lid, juce::AffineTransform::rotation (-0.2f * m, 5.0f, 7.0f));
+        line (can);
+    }
+    else if (name == "plus")
+    {
+        static const auto p = svg ("M12 5V19M5 12H19");
+        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+    }
+    else if (name == "close")
+    {
+        static const auto p = svg ("M6 6L18 18M18 6L6 18");
+        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+    }
+    else if (name == "alert")
+    {
+        static const auto p = svg ("M12 7V13");
+        juce::Path c; c.addEllipse (2.8f, 2.8f, 18.4f, 18.4f); line (c);
+        line (p);
+        juce::Path d; d.addEllipse (11.0f, 15.8f, 2.0f, 2.0f); solid (d);
+    }
+    else if (name == "shield")
+    {
+        static const auto p = svg ("M12 3L19.5 6V11.5C19.5 16.2 16.4 19.8 12 21C7.6 19.8 4.5 16.2 4.5 11.5V6ZM8.6 12L11 14.4L15.4 9.6");
+        line (p);
+    }
+    else if (name == "news")
+    {
+        static const auto p = svg ("M12 3C12.6 8.6 15.4 11.4 21 12C15.4 12.6 12.6 15.4 12 21C11.4 15.4 8.6 12.6 3 12C8.6 11.4 11.4 8.6 12 3Z");
+        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+    }
 }
 
 //==============================================================================
 AethButton::AethButton (const juce::String& label, Style s, const juce::String& icon)
     : juce::Button (label), Animated (static_cast<juce::Component&> (*this)), style (s), iconName (icon)
 {
+    setButtonText (label);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setMouseClickGrabsKeyboardFocus (false);
+    rollIn.snap (1.0f);
+    enabledness.snap (1.0f);
+}
+
+void AethButton::setStyle (Style s) { if (style != s) { style = s; repaint(); } }
+
+void AethButton::setLabel (const juce::String& t, const juce::String& icon, bool roll)
+{
+    if (t == getButtonText() && icon == iconName) return;
+    if (roll && isShowing() && getButtonText().isNotEmpty())
+    {
+        oldText = getButtonText();
+        oldIcon = iconName;
+        rollIn.value = 0.0f;
+        rollIn.velocity = 0.0f;
+        rollIn.target = 1.0f;
+        kick();
+    }
+    iconName = icon;
+    setButtonText (t);
+    repaint();
+}
+
+void AethButton::setProgress (float p)
+{
+    const bool on = p >= 0.0f;
+    if (on && busy.target < 0.5f) progress.snap (0.0f);
+    if (on) progress.target = juce::jlimit (0.0f, 1.0f, p);
+    const float b = on ? 1.0f : 0.0f;
+    if (busy.target != b || on) { busy.target = b; kick(); }
 }
 
 int AethButton::idealWidth() const
 {
-    const auto f = AethFonts::body (fontSize, 600);
-    int w = juce::GlyphArrangement::getStringWidthInt (f, getButtonText());
+    int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (AethFonts::body (fontSize, 600), getButtonText()));
     if (iconName.isNotEmpty()) w += (int) (fontSize * 1.2f) + (getButtonText().isNotEmpty() ? 8 : 0);
-    if (badge > 0) w += 28;
-    return w + (style == Style::chip ? 32 : 40);
+    return w + (style == Style::link ? 6 : 40);
 }
+
+void AethButton::mouseEnter (const juce::MouseEvent& e) { origin = e.position; juce::Button::mouseEnter (e); }
+void AethButton::mouseExit (const juce::MouseEvent& e)  { origin = e.position; juce::Button::mouseExit (e); }
+void AethButton::mouseMove (const juce::MouseEvent& e)  { juce::Button::mouseMove (e); }
 
 void AethButton::buttonStateChanged()
 {
-    hover.target = isEnabled() && isOver() ? 1.0f : 0.0f;
+    hover.target = isEnabled() && (isOver() || isDown()) ? 1.0f : 0.0f;
     press.target = isEnabled() && isDown() ? 1.0f : 0.0f;
-    on.target = getToggleState() ? 1.0f : 0.0f;
+    enabledness.target = isEnabled() ? 1.0f : 0.0f;
     kick();
 }
 
 bool AethButton::animate (double dt)
 {
-    on.target = getToggleState() ? 1.0f : 0.0f;
-    const bool a = hover.tick (dt, 16.0f), b = press.tick (dt, 26.0f), c = on.tick (dt, 14.0f);
+    bool b = false;
+    for (auto* s : { &hover, &press, &rollIn, &progress, &busy, &enabledness })
+        b = s->tick (dt) || b;
     repaint();
-    return a || b || c;
+    return b;
+}
+
+void AethButton::drawLabel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, const juce::String& t, const juce::String& icon) const
+{
+    const auto f = AethFonts::body (fontSize, 600);
+    const float is = t.isEmpty() ? 20.0f : fontSize * 1.2f;
+    const float tw = t.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (f, t);
+    const float total = tw + (icon.isNotEmpty() ? is + (t.isNotEmpty() ? 8.0f : 0.0f) : 0.0f);
+    float x = style == Style::link ? r.getX() + 3.0f : r.getCentreX() - total * 0.5f;
+    if (icon.isNotEmpty())
+    {
+        drawAethIcon (g, icon, { x, r.getCentreY() - is * 0.5f, is, is }, c, hover.value);
+        x += is + 8.0f;
+    }
+    if (t.isNotEmpty())
+    {
+        g.setColour (c);
+        g.setFont (f);
+        g.drawText (t, juce::Rectangle<float> (x, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
+        if (style == Style::link)
+        {
+            // the underline slips out to the right and comes back from the left
+            const float h = Ease::clamp01 (hover.value), y = r.getCentreY() + fontSize * 0.62f;
+            const float a = juce::jmin (1.0f, h * 2.0f), b = juce::jmax (0.0f, h * 2.0f - 1.0f);
+            if (a < 1.0f) g.fillRect (x + tw * a, y, tw * (1.0f - a), 1.0f);
+            if (b > 0.0f) g.fillRect (x, y, tw * b, 1.0f);
+        }
+    }
+}
+
+void AethButton::drawContent (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c) const
+{
+    const float v = Ease::clamp01 (rollIn.value);
+    if (v >= 0.999f) { drawLabel (g, r, c, getButtonText(), iconName); return; }
+    const float d = r.getHeight() * 0.45f;
+    drawLabel (g, r.translated (0.0f, -d * v), c.withMultipliedAlpha (Ease::clamp01 (1.0f - v * 1.8f)), oldText, oldIcon);
+    drawLabel (g, r.translated (0.0f, d * (1.0f - v)), c.withMultipliedAlpha (Ease::clamp01 (v * 1.8f - 0.8f)), getButtonText(), iconName);
 }
 
 void AethButton::paintButton (juce::Graphics& g, bool, bool)
 {
-    if (std::abs (on.target - (getToggleState() ? 1.0f : 0.0f)) > 0.0f)
+    auto r = getLocalBounds().toFloat().reduced (1.5f);
+    const float corner = juce::jmin (8.0f, r.getHeight() * 0.5f);
+    const float shrink = 1.0f - 0.045f * press.value;
+    g.addTransform (juce::AffineTransform::scale (shrink, shrink, r.getCentreX(), r.getCentreY()));
+    const float on = Ease::mix (0.42f, 1.0f, Ease::clamp01 (enabledness.value));
+
+    if (style == Style::link)
     {
-        on.target = getToggleState() ? 1.0f : 0.0f;
-        kick();
+        drawContent (g, r, text2.interpolatedWith (ink, hover.value).withMultipliedAlpha (on));
+        return;
     }
-    if (Animated::instantMode) { on.snap (on.target); hover.snap (hover.target); press.snap (press.target); }
 
-    auto b = getLocalBounds().toFloat().reduced (0.5f);
-    const float h = hover.value, p = press.value, t = on.value;
-    const float alpha = isEnabled() ? 1.0f : 0.38f;
+    juce::Path shape;
+    shape.addRoundedRectangle (r, corner);
 
-    // press: shrink a little around the centre
-    const float scale = 1.0f - 0.03f * p;
-    g.addTransform (juce::AffineTransform::scale (scale, scale, b.getCentreX(), b.getCentreY()));
-
-    juce::Colour fg = AethColours::text;
-    const float radius = style == Style::chip ? b.getHeight() * 0.5f : 10.0f;
-
+    juce::Colour fillCol, textCol, hoverCol, hoverText;
     switch (style)
     {
-        case Style::primary:
-        {
-            auto fill = juce::Colour (0xffe9e9e6).interpolatedWith (juce::Colours::white, h);
-            if (h > 0.01f)
-            {
-                g.setColour (juce::Colours::white.withAlpha (0.12f * h * alpha));
-                g.fillRoundedRectangle (b.expanded (3.0f * h), radius + 3.0f * h);
-            }
-            g.setColour (fill.withMultipliedAlpha (alpha));
-            g.fillRoundedRectangle (b, radius);
-            fg = juce::Colour (0xff0b0b0d);
-            break;
-        }
-        case Style::secondary:
-            g.setColour (juce::Colours::white.withAlpha ((0.025f + 0.05f * h) * alpha));
-            g.fillRoundedRectangle (b, radius);
-            g.setColour (line.interpolatedWith (lineHi, 0.4f + 0.6f * h).withMultipliedAlpha (alpha));
-            g.drawRoundedRectangle (b, radius, 1.0f);
-            break;
-        case Style::ghost:
-        case Style::icon:
-            g.setColour (juce::Colours::white.withAlpha (0.06f * h * alpha));
-            g.fillRoundedRectangle (b, style == Style::icon ? b.getHeight() * 0.5f : radius);
-            fg = text2.interpolatedWith (AethColours::text, h);
-            break;
-        case Style::nav:
-            g.setColour (juce::Colours::white.withAlpha ((0.035f * h + 0.07f * t) * alpha));
-            g.fillRoundedRectangle (b, radius);
-            if (t > 0.01f)
-            {
-                g.setColour (juce::Colours::white.withAlpha (0.06f * t));
-                g.drawRoundedRectangle (b, radius, 1.0f);
-            }
-            fg = text2.interpolatedWith (AethColours::text, juce::jmax (h * 0.7f, t));
-            break;
-        case Style::chip:
-            g.setColour (juce::Colour (0xffe9e9e6).withAlpha (t * alpha));
-            g.fillRoundedRectangle (b, radius);
-            g.setColour (line.interpolatedWith (lineHi, h).withAlpha ((1.0f - t) * 0.9f * alpha));
-            g.drawRoundedRectangle (b, radius, 1.0f);
-            fg = text2.interpolatedWith (AethColours::text, h).interpolatedWith (juce::Colour (0xff0b0b0d), t);
-            break;
+        case Style::primary: fillCol = dark; textCol = paper; hoverCol = darkHi; hoverText = juce::Colours::white; break;
+        case Style::outline: fillCol = card.brighter (0.25f); textCol = ink; hoverCol = dark; hoverText = paper; break;
+        default:             fillCol = juce::Colours::white.withAlpha (0.18f); textCol = ink; hoverCol = juce::Colour (0xffcfd2d1); hoverText = ink; break;
     }
-    fg = fg.withMultipliedAlpha (alpha);
 
-    // content: [icon] text [badge]
-    const auto font = AethFonts::body (fontSize, style == Style::primary ? 700 : 600);
-    const auto label = getButtonText();
-    const float iconSize = style == Style::icon ? juce::jmin (b.getWidth(), b.getHeight()) * 0.42f : fontSize * 1.15f;
-    const float textW = (float) juce::GlyphArrangement::getStringWidthInt (font, label);
-    const float gapW = iconName.isNotEmpty() && label.isNotEmpty() ? 10.0f : 0.0f;
-    float contentW = (iconName.isNotEmpty() ? iconSize : 0.0f) + gapW + textW;
+    // as a progress bar: pale track, dark liquid
+    const float bz = Ease::clamp01 (busy.value);
+    const auto base = fillCol.interpolatedWith (juce::Colour (0xffcfd2d1), bz).withMultipliedAlpha (on);
+    g.setColour (base);
+    g.fillPath (shape);
+    drawContent (g, r, textCol.interpolatedWith (ink, bz).withMultipliedAlpha (on));
 
-    float x = style == Style::nav ? b.getX() + 14.0f : b.getCentreX() - contentW * 0.5f;
-    if (iconName.isNotEmpty())
+    if (bz > 0.001f)
     {
-        drawAethIcon (g, iconName, { x, b.getCentreY() - iconSize * 0.5f, iconSize, iconSize }, fg);
-        x += iconSize + gapW;
+        juce::Graphics::ScopedSaveState ss (g);
+        const float w = r.getWidth() * Ease::clamp01 (progress.value);
+        g.reduceClipRegion (shape);
+        juce::Path part;
+        part.addRectangle (r.withWidth (w));
+        g.reduceClipRegion (part);
+        g.setColour (dark.withMultipliedAlpha (bz));
+        g.fillPath (shape);
+        drawContent (g, r, paper.withMultipliedAlpha (bz));
     }
-    if (label.isNotEmpty())
+
+    // hover colour grows from the pointer
+    const float h = Ease::clamp01 (hover.value) * (1.0f - bz);
+    if (h > 0.002f)
     {
-        g.setColour (fg);
-        g.setFont (font);
-        g.drawText (label, juce::Rectangle<float> (x, b.getY(), textW + 4.0f, b.getHeight()), juce::Justification::centredLeft, false);
+        const auto o = r.getConstrainedPoint (origin);
+        const float reach = juce::jmax (o.getDistanceFrom (r.getTopLeft()), o.getDistanceFrom (r.getTopRight()),
+                                        o.getDistanceFrom (r.getBottomLeft()), o.getDistanceFrom (r.getBottomRight())) + 2.0f;
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (shape);
+        juce::Path blob;
+        blob.addEllipse (juce::Rectangle<float> (reach * 2.0f * h, reach * 2.0f * h).withCentre (o));
+        g.reduceClipRegion (blob);
+        const float veil = on * juce::jmin (1.0f, h * 2.5f);
+        g.setColour (hoverCol.withMultipliedAlpha (veil));
+        g.fillPath (shape);
+        drawContent (g, r, hoverText.withMultipliedAlpha (veil));
     }
-    if (badge > 0)
+
+    if (style != Style::primary)
     {
-        const auto bf = AethFonts::body (11.5f, 700);
-        const juce::String n (badge);
-        const float bw = juce::jmax (20.0f, (float) juce::GlyphArrangement::getStringWidthInt (bf, n) + 12.0f);
-        auto pill = juce::Rectangle<float> (style == Style::nav ? b.getRight() - bw - 10.0f : x + textW + 8.0f,
-                                            b.getCentreY() - 10.0f, bw, 20.0f);
-        g.setColour (style == Style::chip && t > 0.5f ? juce::Colour (0xff0b0b0d) : AethColours::text);
-        g.fillRoundedRectangle (pill, 10.0f);
-        g.setColour (style == Style::chip && t > 0.5f ? AethColours::text : juce::Colour (0xff0b0b0d));
-        g.setFont (bf);
-        g.drawText (n, pill, juce::Justification::centred);
+        g.setColour ((style == Style::outline ? dark : line).withMultipliedAlpha (on * (style == Style::outline ? 1.0f - 0.7f * bz : 1.0f)));
+        g.strokePath (shape, juce::PathStrokeType (style == Style::outline ? 1.6f : 1.0f));
+    }
+    if (hasKeyboardFocus (false) && style != Style::soft)
+    {
+        g.setColour (darkHi.withAlpha (0.35f));
+        g.drawRoundedRectangle (r.expanded (1.0f), corner + 1.0f, 1.0f);
     }
 }
 
@@ -329,166 +578,117 @@ AethSwitch::AethSwitch() : juce::Button ({}), Animated (static_cast<juce::Compon
 {
     setClickingTogglesState (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    pos.snap (0.0f);
 }
 
 void AethSwitch::buttonStateChanged()
 {
     pos.target = getToggleState() ? 1.0f : 0.0f;
-    hover.target = isOver() ? 1.0f : 0.0f;
+    squash.target = isDown() ? 1.0f : 0.0f;
+    if (! isShowing()) pos.snap (pos.target);
     kick();
 }
 
 bool AethSwitch::animate (double dt)
 {
-    pos.target = getToggleState() ? 1.0f : 0.0f;
-    const bool a = pos.tick (dt, 18.0f), b = hover.tick (dt, 16.0f);
+    const bool a = pos.tick (dt), b = squash.tick (dt);
     repaint();
     return a || b;
 }
 
 void AethSwitch::paintButton (juce::Graphics& g, bool, bool)
 {
-    if (pos.target != (getToggleState() ? 1.0f : 0.0f)) buttonStateChanged();
-    if (Animated::instantMode) { pos.snap (pos.target); hover.snap (hover.target); }
-    auto track = getLocalBounds().toFloat().withSizeKeepingCentre (42.0f, 24.0f);
+    if (instantMode) pos.snap (getToggleState() ? 1.0f : 0.0f);
+    auto r = getLocalBounds().toFloat().withSizeKeepingCentre (46.0f, 26.0f);
     const float p = pos.value;
-    g.setColour (juce::Colours::white.withAlpha (0.10f + 0.05f * hover.value).interpolatedWith (juce::Colour (0xffe9e9e6), p));
-    g.fillRoundedRectangle (track, 12.0f);
-    const float kx = track.getX() + 3.0f + p * (track.getWidth() - 24.0f);
-    g.setColour (text2.interpolatedWith (juce::Colour (0xff0b0b0d), p));
-    g.fillEllipse (kx, track.getY() + 3.0f, 18.0f, 18.0f);
+    g.setColour (juce::Colour (0xffb4b8b6).interpolatedWith (dark, Ease::clamp01 (p)));
+    g.fillRoundedRectangle (r, 13.0f);
+    const float d = 20.0f, w = d + 6.0f * squash.value;
+    const float x = Ease::mix (r.getX() + 3.0f, r.getRight() - 3.0f - w, p);
+    g.setColour (juce::Colours::black.withAlpha (0.14f));
+    g.fillRoundedRectangle (x, r.getY() + 4.0f, w, d, d * 0.5f);
+    g.setColour (juce::Colour (0xfffafbfb));
+    g.fillRoundedRectangle (x, r.getY() + 3.0f, w, d, d * 0.5f);
 }
 
 //==============================================================================
 AethLookAndFeel::AethLookAndFeel()
+    : juce::LookAndFeel_V4 (juce::LookAndFeel_V4::ColourScheme (bg, card, card, line, ink, dark, paper, dark, ink))
 {
-    auto scheme = getDarkColourScheme();
-    scheme.setUIColour (ColourScheme::windowBackground, card);
-    scheme.setUIColour (ColourScheme::widgetBackground, field);
-    scheme.setUIColour (ColourScheme::menuBackground, cardHi);
-    scheme.setUIColour (ColourScheme::outline, lineHi);
-    scheme.setUIColour (ColourScheme::defaultText, AethColours::text);
-    scheme.setUIColour (ColourScheme::defaultFill, juce::Colour (0xffe9e9e6));
-    scheme.setUIColour (ColourScheme::highlightedText, AethColours::text);
-    scheme.setUIColour (ColourScheme::highlightedFill, juce::Colour (0x22ffffff));
-    scheme.setUIColour (ColourScheme::menuText, AethColours::text);
-    setColourScheme (scheme);
-
-    setColour (juce::TextEditor::textColourId, AethColours::text);
-    setColour (juce::TextEditor::highlightColourId, juce::Colour (0x44ffffff));
-    setColour (juce::TextEditor::highlightedTextColourId, AethColours::text);
-    setColour (juce::CaretComponent::caretColourId, AethColours::text);
-    setColour (juce::AlertWindow::backgroundColourId, cardHi);
-    setColour (juce::AlertWindow::textColourId, AethColours::text);
-    setColour (juce::AlertWindow::outlineColourId, lineHi);
-    setColour (juce::PopupMenu::backgroundColourId, cardHi);
-    setColour (juce::PopupMenu::textColourId, AethColours::text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0x14ffffff));
-    setColour (juce::PopupMenu::highlightedTextColourId, AethColours::text);
-    setColour (juce::TextButton::buttonColourId, juce::Colour (0x0affffff));
-    setColour (juce::TextButton::textColourOffId, AethColours::text);
-    setColour (juce::TextButton::textColourOnId, AethColours::text);
-    setColour (juce::ScrollBar::thumbColourId, juce::Colour (0x33ffffff));
-    setColour (juce::TooltipWindow::backgroundColourId, cardHi);
-    setColour (juce::TooltipWindow::textColourId, AethColours::text);
+    setColour (juce::TextEditor::textColourId, ink);
+    setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    setColour (juce::TextEditor::highlightColourId, dark.withAlpha (0.18f));
+    setColour (juce::TextEditor::highlightedTextColourId, ink);
+    setColour (juce::CaretComponent::caretColourId, ink);
+    setColour (juce::ScrollBar::thumbColourId, dark);
+    setColour (juce::PopupMenu::backgroundColourId, card);
+    setColour (juce::PopupMenu::textColourId, ink);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, dark);
+    setColour (juce::PopupMenu::highlightedTextColourId, paper);
 }
 
 juce::Typeface::Ptr AethLookAndFeel::getTypefaceForFont (const juce::Font& f)
 {
     if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
-        if (auto tf = AethFonts::body (14.0f, f.isBold() ? 700 : 500).getTypefacePtr())
+        if (auto tf = loadTypeface (f.isBold() ? "Inter-700.ttf" : "Inter-500.ttf"))
             return tf;
-    return LookAndFeel_V4::getTypefaceForFont (f);
-}
-
-void AethLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
-{
-    auto r = b.getLocalBounds().toFloat().reduced (1.0f);
-    g.setColour (juce::Colours::white.withAlpha (down ? 0.12f : over ? 0.08f : 0.04f));
-    g.fillRoundedRectangle (r, 9.0f);
-    g.setColour (over ? lineHi : line.withAlpha (0.2f));
-    g.drawRoundedRectangle (r, 9.0f, 1.0f);
-}
-
-void AethLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
-{
-    g.setColour (AethColours::text.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
-    g.setFont (AethFonts::body (14.0f, 600));
-    g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
-}
-
-void AethLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& e)
-{
-    g.setColour (e.hasKeyboardFocus (true) ? cardHi : field);
-    g.fillRoundedRectangle (juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f), 11.0f);
-}
-
-void AethLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int w, int h, juce::TextEditor& e)
-{
-    g.setColour (e.hasKeyboardFocus (true) ? juce::Colour (0x44ffffff) : line.withAlpha (0.12f));
-    g.drawRoundedRectangle (juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f), 11.0f, 1.0f);
+    return juce::LookAndFeel_V4::getTypefaceForFont (f);
 }
 
 void AethLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int w, int h)
 {
-    g.fillAll (cardHi);
-    g.setColour (lineHi);
-    g.drawRect (0, 0, w, h);
+    g.fillAll (card);
+    g.setColour (line);
+    g.drawRect (0, 0, w, h, 1);
 }
 
-void AethLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
-                                         bool isHighlighted, bool, bool, const juce::String& txt, const juce::String&,
-                                         const juce::Drawable*, const juce::Colour* textColour)
+void AethLookAndFeel::getIdealPopupMenuItemSize (const juce::String& t, bool sep, int, int& w, int& h)
 {
-    if (isSeparator)
+    h = sep ? 11 : 36;
+    w = sep ? 60 : (int) juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), t) + 44;
+}
+
+void AethLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool sep, bool active, bool hot,
+                                         bool, bool, const juce::String& t, const juce::String&, const juce::Drawable*, const juce::Colour*)
+{
+    if (sep)
     {
-        g.setColour (line.withAlpha (0.12f));
-        g.fillRect (area.reduced (10, 0).withSizeKeepingCentre (area.getWidth() - 20, 1));
+        g.setColour (lineSoft);
+        g.fillRect (area.reduced (12, 0).withSizeKeepingCentre (area.getWidth() - 24, 1));
         return;
     }
-    auto r = area.reduced (4, 1);
-    if (isHighlighted && isActive)
+    const auto r = area.toFloat().reduced (6.0f, 1.0f);
+    if (hot && active)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.07f));
-        g.fillRoundedRectangle (r.toFloat(), 7.0f);
+        g.setColour (dark);
+        g.fillRoundedRectangle (r, 6.0f);
     }
-    g.setColour (textColour != nullptr ? *textColour : (isActive ? AethColours::text : text3));
+    g.setColour (! active ? text3.withAlpha (0.55f) : hot ? paper : ink);
     g.setFont (getPopupMenuFont());
-    g.drawText (txt, r.reduced (12, 0), juce::Justification::centredLeft);
+    g.drawText (t, r.reduced (12.0f, 0.0f), juce::Justification::centredLeft, true);
 }
 
 void AethLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int w, int h, bool vertical,
                                      int thumbStart, int thumbSize, bool over, bool down)
 {
-    juce::Rectangle<float> thumb = vertical ? juce::Rectangle<float> ((float) x + (float) w * 0.5f - 2.0f, (float) thumbStart, 4.0f, (float) thumbSize)
-                                            : juce::Rectangle<float> ((float) thumbStart, (float) y + (float) h * 0.5f - 2.0f, (float) thumbSize, 4.0f);
-    g.setColour (juce::Colours::white.withAlpha (down ? 0.35f : over ? 0.25f : 0.12f));
-    g.fillRoundedRectangle (thumb, 2.0f);
+    auto t = vertical ? juce::Rectangle<int> (x, thumbStart, w, thumbSize) : juce::Rectangle<int> (thumbStart, y, thumbSize, h);
+    g.setColour (dark.withAlpha (down ? 0.55f : over ? 0.4f : 0.2f));
+    auto f = t.toFloat().reduced (2.5f, 2.0f);
+    g.fillRoundedRectangle (f, juce::jmin (f.getWidth(), f.getHeight()) * 0.5f);
 }
 
-void AethLookAndFeel::drawAlertBox (juce::Graphics& g, juce::AlertWindow& w, const juce::Rectangle<int>& textArea, juce::TextLayout& layout)
+void AethLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& t, int w, int h)
 {
-    g.fillAll (cardHi);
-    g.setColour (lineHi);
-    g.drawRect (w.getLocalBounds());
-    layout.draw (g, textArea.toFloat());
-}
-
-void AethLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& txt, int w, int h)
-{
-    g.fillAll (cardHi);
-    g.setColour (lineHi);
-    g.drawRect (0, 0, w, h);
-    g.setColour (AethColours::text);
+    g.fillAll (dark);
+    g.setColour (paper);
     g.setFont (AethFonts::body (13.0f, 500));
-    g.drawFittedText (txt, juce::Rectangle<int> (w, h).reduced (10, 4), juce::Justification::centredLeft, 3);
+    g.drawFittedText (t, juce::Rectangle<int> (w, h).reduced (10, 4), juce::Justification::centredLeft, 4);
 }
 
-juce::Rectangle<int> AethLookAndFeel::getTooltipBounds (const juce::String& txt, juce::Point<int> pos, juce::Rectangle<int> parent)
+juce::Rectangle<int> AethLookAndFeel::getTooltipBounds (const juce::String& t, juce::Point<int> p, juce::Rectangle<int> parent)
 {
-    const int w = juce::jmin (320, juce::GlyphArrangement::getStringWidthInt (AethFonts::body (13.0f, 500), txt) + 24);
-    const int h = w >= 320 ? 46 : 30;
-    return juce::Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 12,
-                                 pos.y > parent.getCentreY() ? pos.y - (h + 8) : pos.y + 18, w, h).constrainedWithin (parent);
+    const auto f = AethFonts::body (13.0f, 500);
+    const float full = juce::GlyphArrangement::getStringWidth (f, t);
+    const int w = juce::jmin (320, (int) full + 24);
+    const int lines = (int) std::ceil (full / (float) (w - 20));
+    return juce::Rectangle<int> (p.x + 12, p.y + 18, w, 12 + 18 * juce::jmax (1, lines)).constrainedWithin (parent);
 }

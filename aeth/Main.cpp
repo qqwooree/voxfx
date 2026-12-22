@@ -1,4 +1,5 @@
 #include "AethUI.h"
+#include "WindowChrome.h"
 
 class AethApplication : public juce::JUCEApplication
 {
@@ -18,14 +19,16 @@ public:
         args.removeEmptyStrings();
         for (auto& a : args) a = a.unquoted();
 
-        // --aeth-snapshot <file.png> [plugins|updates|downloads|settings]  (testing / screenshots)
+        // --aeth-snapshot <file.png> [library|updates|discover|downloads|settings] [WxH]  (testing / screenshots)
         if (args[0] == "--aeth-snapshot" && args.size() > 1)
         {
             Animated::instantMode = true;
             MainComponent mc (true);
-            if (args[2] == "updates") mc.showPage (MainComponent::Page::updates);
-            if (args[2] == "downloads") mc.showPage (MainComponent::Page::downloads);
-            if (args[2] == "settings") mc.showPage (MainComponent::Page::settings);
+            if (args[3].contains ("x")) mc.setSize (args[3].getIntValue(), args[3].fromFirstOccurrenceOf ("x", false, false).getIntValue());
+            if (args[2] == "updates") mc.showUpdates();
+            if (args[2] == "discover") mc.showPage (MainComponent::PageId::discover);
+            if (args[2] == "downloads") mc.showPage (MainComponent::PageId::downloads);
+            if (args[2] == "settings") mc.showPage (MainComponent::PageId::settings);
             auto img = mc.createComponentSnapshot (mc.getLocalBounds(), true, 2.0f);
             juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
             out.deleteFile();
@@ -38,11 +41,14 @@ public:
         if (args[0] == "--aeth-splash-frames" && args.size() > 2)
         {
             SplashComponent splash;
-            splash.setSize (1180, 780);
+            splash.setSize (1236, 720);
             for (int i = 2; i < args.size(); ++i)
             {
                 splash.setTime (args[i].getDoubleValue());
-                auto img = splash.createComponentSnapshot (splash.getLocalBounds(), true, 1.0f);
+                juce::Image img (juce::Image::RGB, 1236, 720, true);
+                juce::Graphics g (img);
+                g.fillAll (AethColours::bg);
+                splash.paintEntireComponent (g, true);
                 juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (args[1] + args[i] + ".png"));
                 out.deleteFile();
                 juce::FileOutputStream os (out);
@@ -124,14 +130,15 @@ private:
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        MainWindow() : DocumentWindow ("Aeth", AethColours::bg, DocumentWindow::allButtons)
+        MainWindow() : DocumentWindow ("AETH", AethColours::bg, DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
             auto* mc = new MainComponent();
             setContentOwned (mc, true);
             setResizable (true, false);
-            setResizeLimits (1000, 660, 2400, 1600);
+            setResizeLimits (1040, 640, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
+            aethTintTitleBar (*this, AethColours::sideTop, AethColours::ink);
             setVisible (true);
             mc->playSplash();
         }
@@ -151,14 +158,14 @@ private:
                 started = true;
                 for (auto& p : mc.listPlugins())
                     mc.installOrUpdate (p);
-                mc.showPage (MainComponent::Page::downloads);
+                mc.showPage (MainComponent::PageId::downloads);
                 snap ("-progress.png");
             }
             if ((started && mc.downloads.getNumActive() == 0) || ticks > 600)
             {
                 stopTimer();
                 snap ("-downloads.png");
-                mc.showPage (MainComponent::Page::plugins);
+                mc.showPage (MainComponent::PageId::library);
                 snap ("-plugins.png");
                 int failed = 0;
                 for (auto& j : mc.downloads.getJobs())

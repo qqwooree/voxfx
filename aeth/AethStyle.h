@@ -2,55 +2,72 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-// Dark Aeth design: palette, embedded fonts, the circle-and-star mark,
-// a small animation helper and the launcher's buttons.
+// Aeth design: a light, misty monochrome palette, embedded fonts, the half-moon mark,
+// thin line icons, and the motion system every moving thing in the launcher uses.
 namespace AethColours
 {
-    const juce::Colour bg       { 0xff0a0b0e };
-    const juce::Colour sidebar  { 0xff0c0d10 };
-    const juce::Colour card     { 0xff111216 };
-    const juce::Colour cardHi   { 0xff16171c };
-    const juce::Colour field    { 0xff131419 };
-    const juce::Colour line     { 0x14ffffff };
-    const juce::Colour lineHi   { 0x2bffffff };
-    const juce::Colour text     { 0xfff2f2f0 };
-    const juce::Colour text2    { 0xff9b9da4 };
-    const juce::Colour text3    { 0xff62656d };
-    const juce::Colour danger   { 0xffff7a7a };
-    const juce::Colour ok       { 0xff86e3ae };
+    const juce::Colour bg       { 0xffdedfdf };   // main area, title bar
+    const juce::Colour sideTop  { 0xffcdd0cf };   // sidebar
+    const juce::Colour sideEnd  { 0xffc5c9c7 };
+    const juce::Colour card     { 0xffe9eaea };
+    const juce::Colour field    { 0xffe4e5e5 };
+    const juce::Colour ink      { 0xff141514 };   // titles
+    const juce::Colour dark     { 0xff2f302f };   // filled buttons, selection
+    const juce::Colour darkHi   { 0xff4b4d4b };
+    const juce::Colour text2    { 0xff4f5251 };
+    const juce::Colour text3    { 0xff7a7e7c };
+    const juce::Colour line     { 0xffb9bcbb };
+    const juce::Colour lineSoft { 0xffcccfce };
+    const juce::Colour paper    { 0xfff4f5f5 };   // text on dark
+    const juce::Colour danger   { 0xffa8322a };
+    const juce::Colour logoInk  { 0xff17221c };
 }
 
 namespace AethFonts
 {
-    // Unbounded: wide display face for names and the logo. weight 500 or 700.
-    juce::Font display (float height, float tracking = 0.06f, int weight = 700);
-    // Manrope: everything else. weight 400, 500, 600, 700 or 800.
-    juce::Font body (float height, int weight = 500, float tracking = 0.0f);
+    juce::Font display (float height, float tracking = -0.004f);       // Inter Tight ExtraBold
+    juce::Font body (float height, int weight = 400, float tracking = 0.0f);   // Inter 400/500/600/700
 }
 
-// Draws the Aeth mark (ring, four-point star, horizon bar) inside a circle of radius r.
-// ring 0..1 draws the ring clockwise from the top; star and bar 0..1 fade/scale them in.
-void drawAethMark (juce::Graphics&, juce::Point<float> centre, float r, juce::Colour,
-                   float ring = 1.0f, float star = 1.0f, float bar = 1.0f);
-juce::Path aethStarPath (juce::Point<float> centre, float rx, float ry);
-
-// Extra icons on top of VoxLookAndFeel::drawIcon: "folder", "plus", "close", "refresh", "shield", "spark".
-void drawAethIcon (juce::Graphics&, const juce::String& name, juce::Rectangle<float>, juce::Colour);
-
 //==============================================================================
-// Value that glides to its target. Call tick() every frame until it returns false.
-struct Smooth
+// Motion. A spring keeps its speed when the target changes, so interrupted
+// movements bend instead of snapping.
+struct Spring
 {
-    float value = 0.0f, target = 0.0f;
-    void snap (float v) { value = target = v; }
-    bool tick (double dt, float speed = 14.0f)
+    explicit Spring (float speed = 15.0f, float dampingRatio = 1.0f, float precision = 0.0008f)
+        : omega (speed), damping (dampingRatio), eps (precision) {}
+
+    float value = 0.0f, target = 0.0f, velocity = 0.0f;
+    float omega, damping, eps;
+
+    void snap (float v) { value = target = v; velocity = 0.0f; }
+    bool tick (double dt)
     {
-        const float d = target - value;
-        if (std::abs (d) < 0.0015f) { value = target; return false; }
-        value += d * (float) (1.0 - std::exp (-speed * dt));
+        const int steps = juce::jlimit (1, 400, (int) std::ceil (dt * 480.0));
+        const float h = (float) (dt / steps);
+        for (int i = 0; i < steps; ++i)
+        {
+            velocity += (omega * omega * (target - value) - 2.0f * damping * omega * velocity) * h;
+            value += velocity * h;
+        }
+        if (std::abs (target - value) < eps && std::abs (velocity) < eps * omega)
+        {
+            value = target;
+            velocity = 0.0f;
+            return false;
+        }
         return true;
     }
 };
+
+namespace Ease
+{
+    inline float clamp01 (float x)                      { return juce::jlimit (0.0f, 1.0f, x); }
+    inline float range (double t, double a, double b)   { return clamp01 ((float) ((t - a) / (b - a))); }
+    inline float inOut (float x)                        { return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f); }
+    inline float out (float x)                          { return 1.0f - std::pow (1.0f - x, 4.0f); }
+    inline float mix (float a, float b, float t)        { return a + (b - a) * t; }
+}
 
 // Mixin: runs animate(dt) on every screen refresh while it returns true.
 class Animated
@@ -71,36 +88,101 @@ private:
     bool running = false;
 };
 
+// Keeps a component as a ready-made picture while it moves. Unlike setBufferedToImage(), moving and
+// fading re-uses the picture, so a frame costs one blit however rich the content is.
+class Layer : public juce::CachedComponentImage
+{
+public:
+    explicit Layer (juce::Component& c) : owner (c) {}
+
+    // Shifts / fades the component. The picture exists only while it is off its place or see-through.
+    static void move (juce::Component&, float dx, float dy, float alpha);
+
+    void paint (juce::Graphics&) override;
+    bool invalidateAll() override                               { if (moving != &owner) valid.clear(); return true; }
+    bool invalidate (const juce::Rectangle<int>& a) override    { if (moving != &owner) valid.subtract (a); return true; }
+    void releaseResources() override                            { image = {}; }
+
+private:
+    static juce::Component* moving;
+    juce::Component& owner;
+    juce::Image image;
+    juce::RectangleList<int> valid;
+};
+
+// Brings a component in, lets it glide to a new place, or sends it away.
+class Mover : private Animated
+{
+public:
+    explicit Mover (juce::Component&, float speed = 13.0f);
+
+    void enter (juce::Point<float> from, double delay = 0.0, bool fade = true);
+    void leave (juce::Point<float> to);                 // hidden at the end
+    void place (juce::Rectangle<int> newBounds, bool glide);
+    void settle();
+    bool isLeaving() const { return leaving; }
+    bool isMoving() const  { return active; }
+
+private:
+    bool animate (double dt) override;
+    juce::Component& target;
+    const float speed;
+    Spring x { 13.0f, 1.0f, 0.03f }, y { 13.0f, 1.0f, 0.03f }, a { 13.0f, 1.0f, 0.003f };
+    double wait = 0.0;
+    bool leaving = false, active = false;
+};
+
+//==============================================================================
+// Half-moon mark + AETH wordmark. r is the radius of the mark, everything scales with it.
+// ring / fill 0..1 draw the circle and pour in the dark half; letters[i] 0..1 raise each letter.
+struct AethLockup
+{
+    float ring = 1.0f, fill = 1.0f;
+    float letters[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    void draw (juce::Graphics&, juce::Point<float> markCentre, float r, juce::Colour) const;
+    static float wordStart (float r)  { return r * 1.92f; }     // from the mark's centre
+    static float width (float r);                               // from the mark's left edge to the end of the word
+};
+
+// Line icons on a 24-unit grid. motion 0..1 is the hover gesture of the icon (gear turns, arrow drops, ...).
+void drawAethIcon (juce::Graphics&, const juce::String& name, juce::Rectangle<float>, juce::Colour,
+                   float motion = 0.0f, float stroke = 1.7f);
+
 //==============================================================================
 class AethButton : public juce::Button, private Animated
 {
 public:
-    enum class Style { primary, secondary, ghost, nav, chip, icon };
+    enum class Style { primary, outline, soft, link };
 
-    AethButton (const juce::String& text = {}, Style = Style::secondary, const juce::String& icon = {});
+    AethButton (const juce::String& text = {}, Style = Style::outline, const juce::String& icon = {});
 
-    void setStyle (Style s) { style = s; repaint(); }
-    void setIcon (const juce::String& i) { iconName = i; repaint(); }
-    void setBadge (int n) { badge = n; repaint(); }
+    void setStyle (Style);
+    void setLabel (const juce::String& text, const juce::String& icon, bool roll = true);
+    void setProgress (float p);          // < 0: normal button, 0..1: the button is the progress bar
     void setFontSize (float f) { fontSize = f; repaint(); }
     int idealWidth() const;
 
     void paintButton (juce::Graphics&, bool over, bool down) override;
     void buttonStateChanged() override;
     void enablementChanged() override { buttonStateChanged(); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
 
 private:
     bool animate (double dt) override;
+    void drawContent (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
+    void drawLabel (juce::Graphics&, juce::Rectangle<float>, juce::Colour, const juce::String&, const juce::String& icon) const;
 
     Style style;
-    juce::String iconName;
-    int badge = 0;
-    float fontSize = 14.0f;
-    Smooth hover, press, on;
+    juce::String iconName, oldText, oldIcon;
+    float fontSize = 15.0f;
+    juce::Point<float> origin;           // where the pointer came in: the hover colour grows from there
+    Spring hover { 13.0f }, press { 34.0f, 0.75f }, rollIn { 15.0f }, progress { 7.0f }, busy { 14.0f }, enabledness { 14.0f };
 };
 
 //==============================================================================
-// Toggle switch with a sliding knob.
 class AethSwitch : public juce::Button, private Animated
 {
 public:
@@ -110,7 +192,7 @@ public:
 
 private:
     bool animate (double dt) override;
-    Smooth pos, hover;
+    Spring pos { 20.0f, 0.8f }, squash { 26.0f };
 };
 
 //==============================================================================
@@ -118,31 +200,18 @@ class AethLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     AethLookAndFeel();
-
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
-
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
-    juce::Font getTextButtonFont (juce::TextButton&, int) override { return AethFonts::body (14.0f, 600); }
-
-    void fillTextEditorBackground (juce::Graphics&, int w, int h, juce::TextEditor&) override;
-    void drawTextEditorOutline (juce::Graphics&, int w, int h, juce::TextEditor&) override;
-
-    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
-    void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted,
-                            bool isTicked, bool hasSubMenu, const juce::String& text, const juce::String& shortcutKeyText,
-                            const juce::Drawable* icon, const juce::Colour* textColour) override;
+    void fillTextEditorBackground (juce::Graphics&, int, int, juce::TextEditor&) override {}
+    void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override {}
     juce::Font getPopupMenuFont() override { return AethFonts::body (14.5f, 500); }
+    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
+    void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>&, bool isSeparator, bool isActive, bool isHighlighted,
+                            bool isTicked, bool hasSubMenu, const juce::String& text, const juce::String& shortcut,
+                            const juce::Drawable*, const juce::Colour*) override;
+    void getIdealPopupMenuItemSize (const juce::String&, bool isSeparator, int standardHeight, int& w, int& h) override;
     int getPopupMenuBorderSize() override { return 6; }
-
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int w, int h, bool vertical,
                         int thumbStart, int thumbSize, bool over, bool down) override;
-
-    juce::Font getAlertWindowTitleFont() override   { return AethFonts::body (18.0f, 700); }
-    juce::Font getAlertWindowMessageFont() override { return AethFonts::body (14.5f, 500); }
-    juce::Font getAlertWindowFont() override        { return AethFonts::body (14.0f, 500); }
-    void drawAlertBox (juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>& textArea, juce::TextLayout&) override;
-
     void drawTooltip (juce::Graphics&, const juce::String& text, int w, int h) override;
     juce::Rectangle<int> getTooltipBounds (const juce::String& text, juce::Point<int> pos, juce::Rectangle<int> parent) override;
 };

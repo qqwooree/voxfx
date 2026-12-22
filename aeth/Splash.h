@@ -2,9 +2,9 @@
 
 #include "AethStyle.h"
 
-// The launch animation: a spark opens a horizon line, a comet draws the ring,
-// the star lights up, A-E-T-H appears letter by letter, then everything fades
-// into the launcher. Click or press any key to skip.
+// The launch animation: a line draws the circle, its dark half pours in, A-E-T-H rises,
+// and the whole sign flies to its place in the sidebar while the window assembles around it.
+// Click or press any key to skip.
 class SplashComponent : public juce::Component
 {
 public:
@@ -14,18 +14,25 @@ public:
     void setTime (double t);      // for frame snapshots
     void skip();
 
-    std::function<void()> onExitStarted, onFinished;
+    // where the sign lands: centre and radius of the mark in the sidebar
+    juce::Point<float> landing { 40.0f, 57.0f };
+    float landingRadius = 18.0f;
 
-    static constexpr double exitStart = 3.05, exitEnd = 3.65;
+    std::function<void()> onHold, onExitStarted, onFinished;
+
+    static constexpr double holdStart = 1.55, exitStart = 1.80, exitEnd = 2.50;
 
     void paint (juce::Graphics&) override;
+    void resized() override { mist = {}; }
     void mouseDown (const juce::MouseEvent&) override { skip(); }
     bool keyPressed (const juce::KeyPress&) override { skip(); return true; }
 
 private:
     void tick();
 
-    double t = 0.0, startedAt = 0.0, offset = 0.0;
-    bool exitSignalled = false, finished = false;
+    double t = 0.0, last = 0.0;
+    bool holdSignalled = false, exitSignalled = false, finished = false;
+    juce::Image mist;
+    float mistScale = 1.0f;
     std::unique_ptr<juce::VBlankAttachment> vblank;
 };

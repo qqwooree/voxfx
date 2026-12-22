@@ -1,52 +1,82 @@
 #pragma once
 
 #include "Downloads.h"
-#include "AethStyle.h"
+#include "Widgets.h"
 #include "Splash.h"
 
 class MainComponent;
 
-// UTF-8 text in the source (the interface is in Russian)
-inline juce::String RU (const char* utf8) { return juce::String::fromUTF8 (utf8); }
-
-//==============================================================================
-// Large plug-in card: text and buttons on the left, artwork on the right.
-class PluginCard : public juce::Component, private Animated
+// Common part of the library card and the Discover row: state of one plug-in and its buttons.
+class PluginTile : public juce::Component, protected Animated
 {
 public:
-    PluginCard (MainComponent&, const AethPlugin&);
+    PluginTile (MainComponent&, const AethPlugin&, ArtView::Kind);
 
     void update (const AethPlugin&);
-    void refresh();
-    void setImage (const juce::Image& img) { image = img; repaint(); }
-    void appear (double delay);   // fade/rise in
+    void refresh();                     // state may have changed
+    void tickJob();                     // only progress numbers moved
+    void setImage (const juce::Image& img) { if (! AethLogos::has (plugin.id)) art.setPicture (img); }
 
-    void paint (juce::Graphics&) override;
-    void resized() override;
-    void mouseEnter (const juce::MouseEvent&) override { hover.target = 1.0f; kick(); }
-    void mouseExit (const juce::MouseEvent&) override  { hover.target = 0.0f; kick(); }
+    void mouseEnter (const juce::MouseEvent&) override { track(); }
+    void mouseExit (const juce::MouseEvent&) override  { track(); }
+    void mouseMove (const juce::MouseEvent&) override  { track(); }
+    void mouseDrag (const juce::MouseEvent&) override  { track(); }
+    bool hitTest (int x, int y) override { return body().contains (x, y); }
 
     AethPlugin plugin;
-    static constexpr int height = 300;
+    Mover mover { *this };
+    ArtView art;
+    static constexpr int pad = 18;      // room for the shadow around the visible body
 
-private:
-    bool animate (double dt) override;
+protected:
+    juce::Rectangle<int> body() const { return getLocalBounds().reduced (pad); }
+    void drawBody (juce::Graphics&);
+    virtual void layoutButtons() = 0;
+    void track();
     void mainClicked();
     void showMoreMenu();
-    juce::Rectangle<int> textColumn() const;
+    juce::String statusText() const;
+    bool animate (double dt) override;
 
     MainComponent& owner;
-    juce::Image image;
-    AethButton mainButton { {}, AethButton::Style::primary }, folderButton { {}, AethButton::Style::secondary },
-               moreButton { {}, AethButton::Style::icon, "more" };
+    AethButton mainButton, moreButton { {}, AethButton::Style::soft, "more" };
+    RollText status { AethFonts::body (15.5f), AethColours::text2 };
     Installer::State state = Installer::State::notInstalled;
     std::shared_ptr<AethJob> job;
     juce::String installedVersion;
-    Smooth hover, enter, progress;
-    double enterDelay = 0.0;
+    Spring hover { 10.0f }, mainWidth { 15.0f, 1.0f, 0.05f };
+    juce::Image shadow;
+    float shadowScale = 0.0f;
+    bool built = false;
 };
 
-//==============================================================================
+class PluginCard : public PluginTile
+{
+public:
+    PluginCard (MainComponent& m, const AethPlugin& p) : PluginTile (m, p, ArtView::Kind::panel) { init(); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static constexpr int footHeight = 133;
+
+private:
+    bool compact = false;
+    void init();
+    void layoutButtons() override;
+};
+
+class DiscoverRow : public PluginTile
+{
+public:
+    DiscoverRow (MainComponent& m, const AethPlugin& p) : PluginTile (m, p, ArtView::Kind::mark) { init(); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static constexpr int rowHeight = 264;
+
+private:
+    void init();
+    void layoutButtons() override;
+};
+
 struct SoonCard : public juce::Component, private Animated
 {
     SoonCard (juce::String title, juce::String text);
@@ -54,101 +84,217 @@ struct SoonCard : public juce::Component, private Animated
     void mouseEnter (const juce::MouseEvent&) override { hover.target = 1.0f; kick(); }
     void mouseExit (const juce::MouseEvent&) override  { hover.target = 0.0f; kick(); }
     bool animate (double dt) override { const bool r = hover.tick (dt); repaint(); return r; }
-
     juce::String title, text;
-    Smooth hover;
+    Spring hover { 11.0f };
 };
 
 //==============================================================================
-struct PaintBox : public juce::Component
-{
-    std::function<void (juce::Graphics&)> onPaint;
-    void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
-};
-
-//==============================================================================
-class PluginsPage : public juce::Component
+// Every page: heading, optional controls on the right of it, a line, and scrolling content below.
+class Page : public juce::Component
 {
 public:
-    PluginsPage (MainComponent&, bool updatesOnly);
-
-    void rebuild();
-    void refreshCards();
-    void playEntrance();
-    void paint (juce::Graphics&) override;
+    Page (MainComponent&, const juce::String& heading);
     void resized() override;
+    virtual void refresh() = 0;             // jobs or installed plug-ins changed
+    virtual void rebuild() { refresh(); }   // catalog changed
+    virtual void tickJobs() {}
 
-private:
-    void layoutCards();
+    static constexpr int margin = 24, headHeight = 64;
+    Mover mover { *this, 13.5f };
+
+protected:
+    virtual void layoutHead (juce::Rectangle<int>) {}
+    virtual int layoutContent (int width, bool glide) = 0;    // returns the height
+    void relayout (bool glide);
+    int headingEnd() const;
+
+    struct Head : public juce::Component
+    {
+        explicit Head (Page& p) : page (p) { setInterceptsMouseClicks (false, true); }
+        void paint (juce::Graphics& g) override { page.paintHead (g); }
+        Page& page;
+    };
+    void paintHead (juce::Graphics&);
 
     MainComponent& owner;
-    const bool updatesOnly;
-    juce::Viewport viewport;
-    PaintBox holder;
-    juce::OwnedArray<PluginCard> cards;
-    SoonCard soon1, soon2;
-    bool showSoon = false;
-    AethButton retryButton { {}, AethButton::Style::primary, "refresh" };
-    juce::String emptyTitle, emptyText;
-    int soonLabelY = -1;
+    juce::String heading, count;
+    Head head { *this };
+    Mover headMover { head, 9.0f };
+    SmoothViewport viewport;
+    juce::Component holder;
+    EmptyState empty;
 };
 
-//==============================================================================
-class DownloadsPage : public juce::Component, private Animated
+class LibraryPage : public Page
+{
+public:
+    explicit LibraryPage (MainComponent&);
+    void refresh() override;
+    void rebuild() override;
+    void tickJobs() override { for (auto* c : cards) c->tickJob(); }
+    void setFilter (int);
+    void playEntrance();
+
+private:
+    void layoutHead (juce::Rectangle<int>) override;
+    int layoutContent (int width, bool glide) override;
+    void applyFilter (bool animated);
+
+    PillMenu tabs { 16.0f, 500, 6.0f };
+    juce::OwnedArray<PluginCard> cards;      // every known plug-in
+    std::vector<PluginCard*> shown;
+};
+
+class DiscoverPage : public Page
+{
+public:
+    explicit DiscoverPage (MainComponent&);
+    void refresh() override { for (auto* r : rows) r->refresh(); }
+    void rebuild() override;
+    void tickJobs() override { for (auto* r : rows) r->tickJob(); }
+
+private:
+    int layoutContent (int width, bool glide) override;
+    juce::OwnedArray<DiscoverRow> rows;
+    struct Label : public juce::Component { void paint (juce::Graphics&) override; } soonLabel;
+    SoonCard soon1, soon2;
+};
+
+class DownloadsPage : public Page
 {
 public:
     explicit DownloadsPage (MainComponent&);
-    void paint (juce::Graphics&) override;
-    void resized() override;
-    void mouseUp (const juce::MouseEvent&) override;
-    void refresh();
+    void refresh() override;
+    void tickJobs() override { for (auto* r : rows) r->refresh(); }
 
 private:
-    bool animate (double dt) override;
-    MainComponent& owner;
-    AethButton clearButton { {}, AethButton::Style::ghost };
-    std::vector<std::pair<juce::Rectangle<int>, std::shared_ptr<AethJob>>> cancelAreas;
-    std::map<const AethJob*, Smooth> bars;
+    struct Row : public juce::Component, private Animated
+    {
+        Row (std::shared_ptr<AethJob>);
+        void refresh();
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        bool animate (double dt) override;
+        std::shared_ptr<AethJob> job;
+        AethJob::Phase phase;
+        RollText status { AethFonts::body (14.5f), AethColours::text2 };
+        AethButton cancel { {}, AethButton::Style::soft };
+        Spring bar { 7.0f }, finished { 9.0f };
+        double spin = 0.0;
+        Mover mover { *this };
+    };
+    void layoutHead (juce::Rectangle<int>) override;
+    int layoutContent (int width, bool glide) override;
+    juce::OwnedArray<Row> rows;
+    AethButton clearButton { {}, AethButton::Style::link };
 };
 
-//==============================================================================
-class SettingsPage : public juce::Component
+class SettingsPage : public Page
 {
 public:
     explicit SettingsPage (MainComponent&);
-    void paint (juce::Graphics&) override;
-    void resized() override;
-    void refresh() { repaint(); }
+    void refresh() override;
 
 private:
-    struct Row { juce::String title, detail; bool mono = false; };
-    std::vector<Row> rows() const;
+    struct Row { juce::String title, detail; juce::Component* control; int width; };
+    struct Panel : public juce::Component { std::vector<Row> rows; void paint (juce::Graphics&) override; } panel;
+    struct Note : public juce::Component { void paint (juce::Graphics&) override; } note;
+    int layoutContent (int width, bool glide) override;
+    static constexpr int rowHeight = 70;
 
-    MainComponent& owner;
     AethSwitch autoCheck, autoUpdate, splash;
-    AethButton checkNow { {}, AethButton::Style::secondary, "refresh" },
-               openVst3 { {}, AethButton::Style::secondary, "folder" },
-               openAu { {}, AethButton::Style::secondary, "folder" },
-               openApps { {}, AethButton::Style::secondary, "folder" };
+    AethButton checkNow { {}, AethButton::Style::soft, "refresh" }, openVst3 { {}, AethButton::Style::soft, "folder" },
+               openAu { {}, AethButton::Style::soft, "folder" }, openApps { {}, AethButton::Style::soft, "folder" };
+};
+
+//==============================================================================
+class SideBar : public juce::Component
+{
+public:
+    explicit SideBar (MainComponent&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void showLauncherUpdate (const juce::String& version, const juce::String& notes, bool busy);
+    void hideLauncherUpdate();
+
+    static constexpr int width = 221;
+    struct Logo : public juce::Button, private Animated
+    {
+        Logo();
+        void paintButton (juce::Graphics&, bool, bool) override;
+        void buttonStateChanged() override;
+        bool animate (double dt) override;
+        Spring pour { 9.0f };
+        bool wasOver = false;
+    } logo;
+    PillMenu menu { 18.0f, 500, 8.0f };
+
+private:
+    struct News : public juce::Component
+    {
+        News();
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        juce::String title, notes;
+        AethButton button { {}, AethButton::Style::primary };
+    } news;
+    Mover newsMover { news };
+    bool newsShown = false;
+};
+
+class HeaderBar : public juce::Component
+{
+public:
+    HeaderBar();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static constexpr int height = 126;
+    SearchBox search;
+    RefreshButton refresh;
+};
+
+class StatusBar : public juce::Component, private Animated
+{
+public:
+    StatusBar();
+    enum class Icon { ok, busy, alert };
+    void set (Icon, const juce::String& text, bool roll);
+    void setAction (const juce::String& label, const juce::String& icon);     // empty = no button
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static constexpr int height = 65;
+    AethButton link { {}, AethButton::Style::link }, action { {}, AethButton::Style::primary };
+
+private:
+    bool animate (double dt) override;
+    Icon icon = Icon::ok;
+    RollText text { AethFonts::body (16.0f, 600), AethColours::ink };
+    Spring change { 12.0f }, textWidth { 13.0f, 1.0f, 0.05f };
+    double spin = 0.0;
+    Mover actionMover { action };
 };
 
 //==============================================================================
 class MainComponent : public juce::Component,
                       private juce::ChangeListener,
-                      private juce::Timer,
-                      private Animated
+                      private juce::Timer
 {
 public:
     explicit MainComponent (bool forSnapshot = false);
     ~MainComponent() override;
 
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+   #if AETH_DEV
+    void paintOverChildren (juce::Graphics&) override;
+    double frameStart = 0.0;
+   #endif
 
-    enum class Page { plugins, updates, downloads, settings };
-    void showPage (Page);
+    enum class PageId { library, discover, downloads, settings };
+    void showPage (PageId);
+    void showUpdates() { library.setFilter (2); showPage (PageId::library); }
     void playSplash();
+    void showMessage (const juce::String& title, const juce::String& text);
 
     // shared state for the pages
     CatalogService catalogService;
@@ -164,40 +310,37 @@ public:
     bool launcherUpdateAvailable() const;
     void installOrUpdate (const AethPlugin&);
     void updateAll();
-    void requestImage (PluginCard&);
+    void requestImage (PluginTile&);
     void startLauncherUpdate();
-    juce::String getSearchText() const { return search.getText().trim(); }
+    juce::String getSearchText() const { return header.search.editor.getText().trim(); }
+    void clearSearch() { header.search.editor.clear(); }
 
     bool snapshotMode = false;
-    SplashComponent* getSplash() { return splash.get(); }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
-    bool animate (double dt) override;
     void catalogChanged();
-    void updateChrome();
-    juce::String footerText() const;
-    juce::Component* pageComponent (Page) ;
+    void prewarm();
+    void updateChrome (bool roll = true);
+    Page& pageFor (PageId);
 
-    AethButton navPlugins { {}, AethButton::Style::nav, "plugins" }, navUpdates { {}, AethButton::Style::nav, "refresh" },
-               navDownloads { {}, AethButton::Style::nav, "download" }, navSettings { {}, AethButton::Style::nav, "gear" };
-    juce::TextEditor search;
-    AethButton launcherUpdateButton { {}, AethButton::Style::primary }, updateAllButton { {}, AethButton::Style::primary, "refresh" },
-               installAllButton { {}, AethButton::Style::primary, "download" }, manageDownloads { {}, AethButton::Style::ghost, "download" };
-
-    PluginsPage pluginsPage { *this, false }, updatesPage { *this, true };
+    SideBar side { *this };
+    HeaderBar header;
+    StatusBar statusBar;
+    LibraryPage library { *this };
+    DiscoverPage discover { *this };
     DownloadsPage downloadsPage { *this };
     SettingsPage settingsPage { *this };
-    Page page = Page::plugins;
-    Smooth pageIn, uiIn, spin;
+    PageId page = PageId::library;
+    Mover sideMover { side, 9.0f }, headerMover { header, 9.0f }, statusMover { statusBar, 9.0f };
 
     std::unique_ptr<SplashComponent> splash;
-    juce::Rectangle<int> sidebar, header, banner, footer, content;
+    bool catalogPending = false;
     juce::ThreadPool imagePool { 2 };
     std::map<juce::String, juce::Image> imageCache;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     juce::int64 lastSequence = -1;
-    int lastActive = -1;
-    juce::TooltipWindow tooltips { this, 600 };
+    int lastActive = 0;
+    juce::TooltipWindow tooltips { this, 700 };
 };

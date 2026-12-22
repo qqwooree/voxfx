@@ -102,15 +102,14 @@ juce_add_binary_data(AethData
     NAMESPACE BinaryData
     SOURCES
         aeth/assets/aeth_icon.png
-        aeth/assets/retake_art.jpg
-        aeth/assets/inhale_art.jpg
-        aeth/assets/fonts/Unbounded-500.ttf
-        aeth/assets/fonts/Unbounded-700.ttf
-        aeth/assets/fonts/Manrope-400.ttf
-        aeth/assets/fonts/Manrope-500.ttf
-        aeth/assets/fonts/Manrope-600.ttf
-        aeth/assets/fonts/Manrope-700.ttf
-        aeth/assets/fonts/Manrope-800.ttf)
+        aeth/assets/mist_a.jpg
+        aeth/assets/mist_b.jpg
+        aeth/assets/fog.png
+        aeth/assets/fonts/InterTight-800.ttf
+        aeth/assets/fonts/Inter-400.ttf
+        aeth/assets/fonts/Inter-500.ttf
+        aeth/assets/fonts/Inter-600.ttf
+        aeth/assets/fonts/Inter-700.ttf)
 
 # Developer/CI test builds talk to a plain-http catalog on 127.0.0.1; macOS App Transport
 # Security must allow that. Release builds keep the default (HTTPS only).
@@ -135,13 +134,15 @@ target_sources(Aeth PRIVATE
     aeth/Installer.cpp
     aeth/Security.cpp
     aeth/AethStyle.cpp
+    aeth/Artwork.cpp
+    aeth/Widgets.cpp
     aeth/Splash.cpp
+    aeth/WindowChrome.$<IF:$<PLATFORM_ID:Darwin>,mm,cpp>
     aeth/third_party/monocypher/monocypher.c
-    aeth/third_party/monocypher/monocypher-ed25519.c
-    shared/VoxLookAndFeel.cpp)
+    aeth/third_party/monocypher/monocypher-ed25519.c)
 set_source_files_properties(aeth/third_party/monocypher/monocypher.c aeth/third_party/monocypher/monocypher-ed25519.c
     PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>")
-target_include_directories(Aeth PRIVATE shared aeth aeth/third_party/monocypher)
+target_include_directories(Aeth PRIVATE aeth aeth/third_party/monocypher)
 target_compile_definitions(Aeth PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>

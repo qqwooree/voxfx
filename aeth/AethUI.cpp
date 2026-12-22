@@ -5,13 +5,11 @@ using namespace AethColours;
 
 namespace
 {
-    const juce::String dot = juce::String::fromUTF8 ("  \xc2\xb7  ");
+    const juce::String dot = juce::String::fromUTF8 (" \xe2\x80\xa2 ");
 
-    juce::String formatBytes (juce::int64 b)
+    juce::String megabytes (juce::int64 b)
     {
-        if (b >= 1024 * 1024)
-            return juce::String ((double) b / (1024.0 * 1024.0), 1).replaceCharacter ('.', ',') + RU (" МБ");
-        return juce::String (juce::jmax ((juce::int64) 1, b / 1024)) + RU (" КБ");
+        return juce::String ((double) b / (1024.0 * 1024.0), 1).replaceCharacter ('.', ',');
     }
 
     juce::String formatDate (const juce::String& iso)
@@ -25,13 +23,6 @@ namespace
         return juce::String (parts[2].getIntValue()) + " " + RU (months[m - 1]) + " " + parts[0];
     }
 
-    bool isRecent (const juce::String& isoDate, int days)
-    {
-        if (isoDate.isEmpty()) return false;
-        const auto t = juce::Time::fromISO8601 (isoDate);
-        return t.toMilliseconds() > 0 && (juce::Time::getCurrentTime() - t).inDays() < days;
-    }
-
     juce::String inFileManager()
     {
        #if JUCE_MAC
@@ -43,159 +34,158 @@ namespace
        #endif
     }
 
-    void drawProgress (juce::Graphics& g, juce::Rectangle<float> bar, float p, double phase)
+    juce::String percent (float p) { return juce::String (juce::roundToInt (juce::jlimit (0.0f, 1.0f, p) * 100.0f)) + "%"; }
+
+    void hairline (juce::Graphics& g, float x, float y, float w)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.08f));
-        g.fillRoundedRectangle (bar, bar.getHeight() * 0.5f);
-        auto fill = bar.withWidth (juce::jmax (bar.getHeight(), bar.getWidth() * juce::jlimit (0.0f, 1.0f, p)));
-        g.setColour (text);
-        g.fillRoundedRectangle (fill, bar.getHeight() * 0.5f);
-        // light sweeping along the filled part
-        const float sweepW = 60.0f;
-        const float x = fill.getX() - sweepW + (float) std::fmod (phase * 220.0, (double) fill.getWidth() + sweepW * 2.0);
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (fill.toNearestInt());
-        juce::ColourGradient sg (juce::Colours::black.withAlpha (0.0f), x, 0.0f, juce::Colours::black.withAlpha (0.0f), x + sweepW, 0.0f, false);
-        sg.addColour (0.5, juce::Colours::black.withAlpha (0.25f));
-        g.setGradientFill (sg);
-        g.fillRect (fill);
+        g.setColour (juce::Colour (0xffb0b4b2));
+        g.fillRect (x, y, w, 1.0f);
     }
 
-    double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
-
-    // toUpperCase() depends on the system locale for Cyrillic; do it ourselves
-    juce::String upper (const juce::String& s)
+    void drawSpinner (juce::Graphics& g, juce::Point<float> c, float r, double turn, juce::Colour col)
     {
-        juce::String out;
-        for (auto p = s.getCharPointer(); ! p.isEmpty(); ++p)
-        {
-            auto c = *p;
-            if (c >= 0x430 && c <= 0x44f) c -= 0x20;
-            else if (c == 0x451) c = 0x401;
-            else c = juce::CharacterFunctions::toUpperCase (c);
-            out += juce::String::charToString (c);
-        }
-        return out;
+        g.setColour (col.withMultipliedAlpha (0.18f));
+        g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.8f);
+        juce::Path arc;
+        const float a = (float) std::fmod (turn * 5.2, juce::MathConstants<double>::twoPi);
+        const float len = 1.7f + 1.0f * std::sin ((float) turn * 3.1f);
+        arc.addCentredArc (c.x, c.y, r, r, 0.0f, a, a + len, true);
+        g.setColour (col);
+        g.strokePath (arc, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 }
 
 //==============================================================================
-PluginCard::PluginCard (MainComponent& o, const AethPlugin& p)
-    : Animated (static_cast<juce::Component&> (*this)), plugin (p), owner (o)
+PluginTile::PluginTile (MainComponent& o, const AethPlugin& p, ArtView::Kind kind)
+    : Animated (static_cast<juce::Component&> (*this)), plugin (p), art (p.id, kind), owner (o)
 {
+    mainButton.setFontSize (17.0f);
     mainButton.onClick = [this] { mainClicked(); };
-    folderButton.onClick = [this]
-    {
-        if (owner.installer.isInstalled (plugin.id))
-            owner.installer.getMainInstalledFile (plugin.id).revealToUser();
-        else
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::NoIcon, plugin.name,
-                                                    plugin.description + (plugin.changelog.isNotEmpty() ? "\n\n" + RU ("Новое: ") + plugin.changelog : juce::String()));
-    };
     moreButton.onClick = [this] { showMoreMenu(); };
     moreButton.setTooltip (RU ("Ещё"));
-    for (auto* b : { &mainButton, &folderButton, &moreButton })
-        addAndMakeVisible (b);
-
-    int size = 0;
-    if (auto* data = BinaryData::getNamedResource ((p.id + "_art_jpg").toRawUTF8(), size))
-        image = juce::ImageFileFormat::loadFrom (data, (size_t) size);
-
-    hover.snap (0.0f);
-    enter.snap (1.0f);
-    owner.requestImage (*this);
-    refresh();
+    for (auto* c : std::initializer_list<juce::Component*> { &art, &status, &mainButton, &moreButton })
+        addAndMakeVisible (c);
+    for (auto* b : { &mainButton, &moreButton })
+        b->addMouseListener (this, false);
 }
 
-void PluginCard::update (const AethPlugin& p)
+void PluginTile::update (const AethPlugin& p)
 {
     const bool artChanged = p.art.sha256 != plugin.art.sha256;
     plugin = p;
-    if (artChanged)
-        owner.requestImage (*this);
+    if (artChanged) owner.requestImage (*this);
     refresh();
+    repaint();
 }
 
-void PluginCard::appear (double delay)
+void PluginTile::track()
 {
-    if (Animated::instantMode) { enter.snap (1.0f); setAlpha (1.0f); setTransform ({}); return; }
-    enter.snap (0.0f);
-    enter.target = 1.0f;
-    enterDelay = delay;
-    setAlpha (0.0f);
-    setTransform (juce::AffineTransform::translation (0.0f, 16.0f));
-    kick();
+    const auto m = getMouseXYRelative();
+    const bool in = isMouseOver (true) && body().contains (m);
+    hover.target = in ? 1.0f : 0.0f;
+    art.setActive (in);
+    if (in)
+        art.setPointer ({ ((float) m.x - (float) body().getCentreX()) / ((float) body().getWidth() * 0.5f),
+                          ((float) m.y - (float) body().getCentreY()) / ((float) body().getHeight() * 0.5f) });
+    // a running job can be cancelled from its own progress button
+    if (job != nullptr) tickJob();
+    if (hover.value != hover.target) kick();
 }
 
-void PluginCard::refresh()
+bool PluginTile::animate (double dt)
 {
+    const float h = hover.value;
+    bool busy = hover.tick (dt);
+    if (h != hover.value) repaint();
+    const float w = mainWidth.value;
+    busy = mainWidth.tick (dt) || busy;
+    if (w != mainWidth.value) layoutButtons();
+    return busy;
+}
+
+juce::String PluginTile::statusText() const
+{
+    if (job != nullptr)
+        switch (job->phase.load())
+        {
+            case AethJob::Phase::downloading: return RU ("Загружаю") + dot + megabytes (job->bytesDone.load()) + RU (" из ") + megabytes (job->bytesTotal.load()) + RU (" МБ");
+            case AethJob::Phase::installing:  return job->kind == AethJob::Kind::uninstall ? RU ("Удаляю…") : RU ("Проверено, устанавливаю…");
+            default:                          return RU ("В очереди…");
+        }
+    switch (state)
+    {
+        case Installer::State::installed:          return RU ("Установлен") + dot + "v" + installedVersion;
+        case Installer::State::updateAvailable:    return "v" + installedVersion + RU (" → ") + "v" + plugin.version;
+        case Installer::State::needsNewerLauncher: return RU ("Нужна новая версия Aeth");
+        case Installer::State::unavailable:        return RU ("Нет для этой системы");
+        case Installer::State::notInstalled:       break;
+    }
+    return RU ("Готов к установке");
+}
+
+void PluginTile::refresh()
+{
+    const bool hadJob = job != nullptr;
+    const auto before = state;
     state = owner.installer.getState (plugin);
     installedVersion = owner.installer.getInstalledVersion (plugin.id);
     job = owner.downloads.getActiveJobFor (plugin.id);
 
-    juce::String text, icon;
-    auto style = AethButton::Style::primary;
-    bool enabled = true, showFolder = true;
     if (job != nullptr)
     {
-        text = RU ("Отменить");
-        style = AethButton::Style::secondary;
-        showFolder = false;
+        if (! hadJob) mainButton.setEnabled (true);
+        tickJob();
     }
-    else switch (state)
+    else
     {
-        case Installer::State::notInstalled:       text = RU ("Установить"); icon = "download"; break;
-        case Installer::State::updateAvailable:    text = RU ("Обновить до ") + plugin.version; icon = "refresh"; break;
-        case Installer::State::needsNewerLauncher: text = RU ("Обновить Aeth"); icon = "refresh"; break;
-        case Installer::State::unavailable:        text = RU ("Нет для этой системы"); style = AethButton::Style::secondary; enabled = false; break;
-        case Installer::State::installed:
+        juce::String label;
+        auto style = AethButton::Style::primary;
+        bool enabled = true;
+        switch (state)
         {
-            const auto f = owner.installer.getMainInstalledFile (plugin.id);
-            const bool app = f.isAChildOf (Installer::getAppsFolder());
-            text = app ? RU ("Запустить") : RU ("Установлен");
-            icon = app ? "play" : "check";
-            if (! app) { style = AethButton::Style::secondary; enabled = false; }
-            break;
+            case Installer::State::notInstalled:       label = RU ("Установить"); style = AethButton::Style::outline; break;
+            case Installer::State::updateAvailable:    label = RU ("Обновить"); break;
+            case Installer::State::needsNewerLauncher: label = RU ("Обновить Aeth"); break;
+            case Installer::State::unavailable:        label = RU ("Недоступен"); style = AethButton::Style::outline; enabled = false; break;
+            case Installer::State::installed:
+            {
+                const bool app = owner.installer.getMainInstalledFile (plugin.id).isAChildOf (Installer::getAppsFolder());
+                label = app ? RU ("Открыть") : RU ("Показать");
+                break;
+            }
         }
+        mainButton.setStyle (style);
+        mainButton.setProgress (-1.0f);
+        mainButton.setLabel (label, {}, built);
+        mainButton.setEnabled (enabled);
+        mainButton.setTooltip (state == Installer::State::installed ? RU ("Отдельное приложение. В DAW плагин уже есть.") : juce::String());
+        status.setText (statusText(), built);
     }
-    mainButton.setButtonText (text);
-    mainButton.setIcon (icon);
-    mainButton.setStyle (style);
-    mainButton.setEnabled (enabled);
-    mainButton.setTooltip (state == Installer::State::installed && enabled ? RU ("Открыть отдельное приложение. Плагин уже есть и в твоей DAW.") : juce::String());
 
-    const bool installed = owner.installer.isInstalled (plugin.id);
-    folderButton.setButtonText (installed ? RU ("Открыть папку") : RU ("Подробнее"));
-    folderButton.setIcon (installed ? "folder" : juce::String());
-    folderButton.setVisible (showFolder);
+    if (built && hadJob && job == nullptr && state == Installer::State::installed && before != state)
+        art.playIntro (0.0);      // the mark snaps together: done
 
-    progress.target = job == nullptr ? 0.0f
-                    : job->phase.load() == AethJob::Phase::installing ? 1.0f : juce::jlimit (0.0f, 1.0f, job->progress.load());
-    if (job == nullptr) progress.snap (0.0f);
-    resized();
+    const float w = (float) juce::jmax (112, mainButton.idealWidth());
+    if (job == nullptr) mainWidth.target = w;
+    if (! built) { mainWidth.snap (w); built = true; layoutButtons(); }
     kick();
-    repaint();
 }
 
-bool PluginCard::animate (double dt)
+void PluginTile::tickJob()
 {
-    bool busy = hover.tick (dt, 12.0f);
-    if (enterDelay > 0.0)
-    {
-        enterDelay -= dt;
-        busy = true;
-    }
-    else if (enter.tick (dt, 9.0f))
-        busy = true;
-    setAlpha (enter.value);
-    setTransform (enter.value >= 0.999f ? juce::AffineTransform() : juce::AffineTransform::translation (0.0f, (1.0f - enter.value) * 16.0f));
-
-    busy = progress.tick (dt, 6.0f) || busy;
-    repaint();
-    return busy || job != nullptr;
+    if (job == nullptr || ! job->isActive()) return;
+    const auto ph = job->phase.load();
+    const float p = ph == AethJob::Phase::installing ? 1.0f : job->progress.load();
+    const bool cancellable = ph != AethJob::Phase::installing && job->kind != AethJob::Kind::uninstall;
+    const bool started = mainButton.getButtonText().endsWithChar ('%') || mainButton.getButtonText() == RU ("Отменить");
+    mainButton.setProgress (job->kind == AethJob::Kind::uninstall ? 0.0f : p);
+    mainButton.setLabel (cancellable && mainButton.isOver() ? RU ("Отменить") : percent (p), {}, ! started);
+    mainButton.setTooltip ({});
+    const auto s = statusText();
+    status.setText (s, status.getText().upToFirstOccurrenceOf (" ", false, false) != s.upToFirstOccurrenceOf (" ", false, false));
 }
 
-void PluginCard::mainClicked()
+void PluginTile::mainClicked()
 {
     if (job != nullptr)
     {
@@ -209,9 +199,10 @@ void PluginCard::mainClicked()
         case Installer::State::needsNewerLauncher: owner.startLauncherUpdate(); break;
         case Installer::State::installed:
         {
+            const auto f = owner.installer.getMainInstalledFile (plugin.id);
+            if (! f.isAChildOf (Installer::getAppsFolder())) { f.revealToUser(); break; }
             auto r = owner.installer.openStandalone (plugin.id);
-            if (r.failed())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::NoIcon, plugin.name, r.getErrorMessage());
+            if (r.failed()) owner.showMessage (plugin.name, r.getErrorMessage());
             break;
         }
         case Installer::State::unavailable: break;
@@ -219,195 +210,187 @@ void PluginCard::mainClicked()
     refresh();
 }
 
-void PluginCard::showMoreMenu()
+void PluginTile::showMoreMenu()
 {
     const bool installed = owner.installer.isInstalled (plugin.id);
     juce::PopupMenu m;
+    m.addItem (5, RU ("О плагине"));
     m.addItem (1, RU ("Что нового в ") + plugin.version);
-    m.addItem (2, inFileManager(), installed);
     m.addSeparator();
+    m.addItem (2, inFileManager(), installed);
     m.addItem (3, RU ("Переустановить"), installed && plugin.packageForThisPlatform() != nullptr && job == nullptr);
     m.addItem (4, RU ("Удалить"), installed && job == nullptr);
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreButton).withMinimumWidth (230),
-                     [safe = juce::Component::SafePointer<PluginCard> (this)] (int id)
+                     [safe = juce::Component::SafePointer<PluginTile> (this)] (int id)
                      {
                          if (safe == nullptr) return;
                          auto& self = *safe;
                          if (id == 1)
-                             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::NoIcon, self.plugin.name + " " + self.plugin.version,
-                                                                     self.plugin.changelog.isNotEmpty() ? self.plugin.changelog : self.plugin.description);
+                             self.owner.showMessage (self.plugin.name + " " + self.plugin.version,
+                                                     self.plugin.changelog.isNotEmpty() ? self.plugin.changelog : self.plugin.description);
+                         else if (id == 5)
+                             self.owner.showMessage (self.plugin.name, self.plugin.description.isNotEmpty() ? self.plugin.description : self.plugin.tagline);
                          else if (id == 2)
                              self.owner.installer.getMainInstalledFile (self.plugin.id).revealToUser();
                          else if (id == 3)
                              self.owner.downloads.install (self.plugin, true);
                          else if (id == 4)
-                         {
-                             juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::NoIcon, RU ("Удалить ") + self.plugin.name + "?",
-                                 RU ("Плагин уберётся из папок плагинов. Проекты, где он стоит, откроются без него."),
-                                 RU ("Удалить"), RU ("Отмена"), nullptr,
-                                 juce::ModalCallbackFunction::create ([safe] (int result)
-                                 {
-                                     if (safe != nullptr && result == 1)
-                                         safe->owner.downloads.uninstall (safe->plugin);
-                                 }));
-                         }
+                             Sheet::show (self.owner, RU ("Удалить ") + self.plugin.name + "?",
+                                          RU ("Плагин уберётся из папок плагинов. Проекты, где он стоит, откроются без него."),
+                                          RU ("Удалить"), RU ("Отмена"),
+                                          [safe] (bool ok) { if (safe != nullptr && ok) safe->owner.downloads.uninstall (safe->plugin); });
                          self.refresh();
                      });
 }
 
-juce::Rectangle<int> PluginCard::textColumn() const
+// Body with its shadow; the shadow is a stored picture that only changes strength.
+void PluginTile::drawBody (juce::Graphics& g)
 {
-    return getLocalBounds().reduced (38, 0).withWidth (juce::jmax (360, (int) ((float) getWidth() * 0.58f) - 38));
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto size = getLocalBounds() * scale;
+    const auto b = body().toFloat();
+    if (shadow.isNull() || shadow.getBounds() != size || shadowScale != scale)
+    {
+        shadowScale = scale;
+        shadow = juce::Image (juce::Image::ARGB, juce::jmax (1, size.getWidth()), juce::jmax (1, size.getHeight()), true);
+        juce::Graphics sg (shadow);
+        sg.addTransform (juce::AffineTransform::scale (scale));
+        juce::Path p;
+        p.addRoundedRectangle (b.reduced (2.0f), 9.0f);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.30f), 15, { 0, 4 }).drawForPath (sg, p);
+    }
+    const float h = Ease::clamp01 (hover.value);
+    if (h > 0.003f && ! body().contains (g.getClipBounds()))
+    {
+        g.setOpacity (h);
+        g.drawImageTransformed (shadow, juce::AffineTransform::scale (1.0f / scale));
+        g.setOpacity (1.0f);
+    }
+    g.setColour (card.interpolatedWith (juce::Colour (0xfff1f2f2), h));
+    g.fillRoundedRectangle (b, 8.0f);
+}
+
+static void outlineBody (juce::Graphics& g, juce::Rectangle<int> body, float h)
+{
+    g.setColour (juce::Colour (0xffadb1af).interpolatedWith (juce::Colour (0xff868b88), Ease::clamp01 (h)));
+    g.drawRoundedRectangle (body.toFloat().reduced (0.5f), 8.0f, 1.0f);
+}
+
+//==============================================================================
+void PluginCard::init()
+{
+    art.shape = [] (juce::Path& p, juce::Rectangle<float> r)
+    {
+        p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 7.5f, 7.5f, true, true, false, false);
+    };
+    owner.requestImage (*this);
+    refresh();
 }
 
 void PluginCard::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (0.5f);
-    const float radius = 18.0f, h = hover.value;
-
-    juce::Path shape;
-    shape.addRoundedRectangle (b, radius);
-
-    // body (flat, so the artwork can melt into exactly this colour)
-    const auto body = card.interpolatedWith (cardHi, 0.6f * h);
-    g.setColour (body);
-    g.fillPath (shape);
-
-    // artwork on the right, melting into the card
-    {
-        juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (shape);
-        auto art = b.withTrimmedLeft (b.getWidth() * 0.40f);
-        if (image.isValid())
-        {
-            const float zoom = 1.0f + 0.035f * h;
-            auto dest = art.withSizeKeepingCentre (art.getWidth() * zoom, art.getHeight() * zoom);
-            g.setOpacity (1.0f);
-            g.drawImage (image, dest, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
-        }
-        else
-        {
-            drawAethMark (g, art.getCentre(), 54.0f, text.withAlpha (0.18f));
-        }
-        juce::ColourGradient fade (body, art.getX(), 0.0f, body.withAlpha (0.0f), art.getX() + art.getWidth() * 0.42f, 0.0f, false);
-        g.setGradientFill (fade);
-        g.fillRect (art.withWidth (art.getWidth() * 0.45f));
-
-        // soft light from the top-left corner over the whole card
-        juce::ColourGradient lightGrad (juce::Colours::white.withAlpha (0.035f + 0.02f * h), b.getX(), b.getY(),
-                                        juce::Colours::white.withAlpha (0.0f), b.getX() + b.getWidth() * 0.6f, b.getY(), true);
-        g.setGradientFill (lightGrad);
-        g.fillPath (shape);
-    }
-
-    g.setColour (line.interpolatedWith (lineHi, h));
-    g.strokePath (shape, juce::PathStrokeType (1.0f));
-
-    auto col = textColumn().toFloat();
-    float y = 34.0f;
-
-    // overline + status chip
-    {
-        const auto cat = upper (plugin.category.isNotEmpty() ? plugin.category : RU ("Плагин"));
-        const auto f = AethFonts::body (11.0f, 700, 0.22f);
-        g.setFont (f);
-        g.setColour (text3);
-        const float cw = juce::GlyphArrangement::getStringWidth (f, cat);
-        g.drawText (cat, juce::Rectangle<float> (col.getX(), y, cw + 4.0f, 24.0f), juce::Justification::centredLeft, false);
-
-        juce::String chip;
-        bool bright = false;
-        if (job != nullptr)                                  chip = job->phase.load() == AethJob::Phase::installing ? RU ("Устанавливается") : RU ("Загружается");
-        else if (state == Installer::State::updateAvailable) { chip = RU ("Обновление ") + dot.trim() + " " + plugin.version; bright = true; }
-        else if (state == Installer::State::installed)       chip = RU ("Установлен ") + dot.trim() + " " + installedVersion;
-        else if (state == Installer::State::notInstalled && isRecent (plugin.released, 45)) { chip = RU ("Новинка"); bright = true; }
-        if (chip.isNotEmpty())
-        {
-            const auto cf = AethFonts::body (11.5f, 600);
-            const float w = juce::GlyphArrangement::getStringWidth (cf, chip) + 20.0f;
-            auto r = juce::Rectangle<float> (col.getX() + cw + 14.0f, y, w, 24.0f);
-            g.setColour (bright ? text.withAlpha (0.92f) : juce::Colours::white.withAlpha (0.04f));
-            g.fillRoundedRectangle (r, 7.0f);
-            if (! bright)
-            {
-                g.setColour (lineHi);
-                g.drawRoundedRectangle (r.reduced (0.5f), 7.0f, 1.0f);
-            }
-            g.setColour (bright ? juce::Colour (0xff0b0b0d) : text2);
-            g.setFont (cf);
-            g.drawText (chip, r, juce::Justification::centred, false);
-        }
-    }
-    y += 38.0f;
-
-    g.setColour (text);
-    g.setFont (AethFonts::display (34.0f, 0.06f, 700));
-    g.drawText (plugin.name.toUpperCase(), juce::Rectangle<float> (col.getX(), y, col.getWidth(), 44.0f), juce::Justification::centredLeft, false);
-    y += 44.0f;
-
-    g.setColour (text3);
-    g.setFont (AethFonts::body (13.0f, 500));
-    g.drawText ("by Aeth", juce::Rectangle<float> (col.getX(), y, 200.0f, 18.0f), juce::Justification::centredLeft, false);
-    y += 28.0f;
-
+    drawBody (g);
+    outlineBody (g, body(), hover.value);
+    auto foot = body().toFloat().removeFromBottom ((float) footHeight);
+    g.setColour (lineSoft);
+    g.fillRect (foot.withHeight (1.0f).reduced (1.0f, 0.0f));
+    foot = foot.withTrimmedLeft (20.0f);
+    g.setColour (ink);
+    g.setFont (AethFonts::display (35.0f));
+    g.drawText (plugin.name.toUpperCase(), foot.withTrimmedTop (15.0f).withHeight (36.0f), juce::Justification::centredLeft, true);
     g.setColour (text2);
-    g.setFont (AethFonts::body (14.5f, 500));
-    const auto desc = plugin.description.isNotEmpty() ? plugin.description : plugin.tagline;
-    g.drawFittedText (desc, juce::Rectangle<float> (col.getX(), y, juce::jmin (col.getWidth(), 520.0f), 42.0f).toNearestInt(),
-                      juce::Justification::topLeft, 2, 1.0f);
-    y += 50.0f;
-
-    // meta line
-    {
-        juce::StringArray bits;
-        bits.add (RU ("Версия ") + (installedVersion.isNotEmpty() && state != Installer::State::updateAvailable ? installedVersion : plugin.version));
-        if (auto d = formatDate (plugin.released); d.isNotEmpty()) bits.add (d);
-        if (auto* pkg = plugin.packageForThisPlatform()) bits.add (formatBytes (pkg->size));
-        for (auto& f : plugin.formats)
-           #if ! JUCE_MAC
-            if (f != "AU")
-           #endif
-            bits.add (f == "App" ? RU ("Приложение") : f);
-        g.setColour (text3);
-        g.setFont (AethFonts::body (12.5f, 500));
-        g.drawText (bits.joinIntoString (dot), juce::Rectangle<float> (col.getX(), y, col.getWidth(), 18.0f), juce::Justification::centredLeft, false);
-    }
-
-    // progress while downloading / installing
-    if (job != nullptr || progress.value > 0.002f)
-    {
-        const float bx = (float) moreButton.getRight() + 18.0f;
-        const float bw = juce::jmax (80.0f, col.getRight() - bx);
-        drawProgress (g, { bx, (float) mainButton.getBottom() - 10.0f, bw, 4.0f }, progress.value, nowSeconds());
-
-        juce::String label;
-        if (job != nullptr)
-        {
-            const auto ph = job->phase.load();
-            label = ph == AethJob::Phase::installing ? RU ("Проверено, устанавливаю...")
-                  : ph == AethJob::Phase::queued ? RU ("В очереди...")
-                  : juce::String (juce::roundToInt (progress.value * 100.0f)) + "%" + dot + formatBytes (job->bytesDone.load())
-                    + RU (" из ") + formatBytes (job->bytesTotal.load());
-        }
-        g.setColour (text2);
-        g.setFont (AethFonts::body (12.5f, 600));
-        g.drawText (label, juce::Rectangle<float> (bx, (float) mainButton.getY(), bw, 22.0f), juce::Justification::centredLeft, false);
-    }
+    g.setFont (AethFonts::body (16.5f));
+    const float room = compact ? foot.getWidth() - 20.0f : (float) mainButton.getX() - 14.0f - foot.getX();
+    g.drawText (plugin.tagline, juce::Rectangle<float> (foot.getX() + 1.0f, foot.getY() + (compact ? 50.0f : 57.0f), room, 23.0f), juce::Justification::centredLeft, true);
 }
 
 void PluginCard::resized()
 {
-    auto col = textColumn();
-    auto row = juce::Rectangle<int> (col.getX(), getHeight() - 34 - 44, col.getWidth(), 44);
-    mainButton.setBounds (row.removeFromLeft (juce::jmax (150, mainButton.idealWidth())));
-    row.removeFromLeft (10);
-    if (folderButton.isVisible())
+    auto b = body();
+    auto foot = b.removeFromBottom (footHeight);
+    art.setBounds (b.reduced (1, 0).withTrimmedTop (1));
+    status.setBounds (foot.getX() + 21, foot.getY() + 87, foot.getWidth() - 200, 24);
+    layoutButtons();
+}
+
+void PluginCard::layoutButtons()
+{
+    // on a narrow card the tagline takes the whole line and the buttons step down
+    const float need = juce::GlyphArrangement::getStringWidth (AethFonts::body (16.5f), plugin.tagline);
+    const bool tight = need > (float) body().getWidth() - 20.0f - 14.0f - 14.0f - 52.0f - mainWidth.target;
+    if (tight != compact) { compact = tight; repaint(); }
+    auto row = body().removeFromBottom (footHeight).withTrimmedRight (14).withY (body().getBottom() - footHeight + (compact ? 76 : 63)).withHeight (44);
+    moreButton.setBounds (row.removeFromRight (42).reduced (0, 1));
+    row.removeFromRight (10);
+    mainButton.setBounds (row.removeFromRight (juce::roundToInt (mainWidth.value)));
+}
+
+//==============================================================================
+void DiscoverRow::init()
+{
+    art.shape = [] (juce::Path& p, juce::Rectangle<float> r)
     {
-        folderButton.setBounds (row.removeFromLeft (folderButton.idealWidth()));
-        row.removeFromLeft (6);
+        p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 7.5f, 7.5f, true, false, true, false);
+    };
+    owner.requestImage (*this);
+    refresh();
+}
+
+void DiscoverRow::paint (juce::Graphics& g)
+{
+    drawBody (g);
+    outlineBody (g, body(), hover.value);
+    auto r = body().toFloat().withTrimmedLeft ((float) art.getWidth() + 30.0f).withTrimmedRight (26.0f).withTrimmedTop (22.0f);
+
+    juce::StringArray bits { plugin.category.isNotEmpty() ? plugin.category : RU ("Плагин") };
+    if (auto d = formatDate (plugin.released); d.isNotEmpty()) bits.add (d);
+    g.setColour (text3);
+    g.setFont (AethFonts::body (14.0f, 500));
+    g.drawText (bits.joinIntoString (dot), r.removeFromTop (20.0f), juce::Justification::centredLeft, true);
+    r.removeFromTop (3.0f);
+    g.setColour (ink);
+    g.setFont (AethFonts::display (42.0f));
+    g.drawText (plugin.name.toUpperCase(), r.removeFromTop (44.0f), juce::Justification::centredLeft, true);
+    r.removeFromTop (6.0f);
+    g.setColour (text2);
+
+    juce::AttributedString s;
+    s.append (plugin.description.isNotEmpty() ? plugin.description : plugin.tagline, AethFonts::body (16.0f), text2);
+    s.setLineSpacing (3.5f);
+    s.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout l;
+    l.createLayout (s, juce::jmin (r.getWidth(), 620.0f));
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (r.withHeight (71.0f).getSmallestIntegerContainer());
+        l.draw (g, r.withHeight (l.getHeight() + 2.0f));
     }
-    moreButton.setBounds (row.removeFromLeft (44));
+    r.removeFromTop (juce::jmin (71.0f, l.getHeight()) + 8.0f);
+    if (plugin.changelog.isNotEmpty() && r.getY() + 20.0f < (float) mainButton.getY() - 8.0f)
+    {
+        drawAethIcon (g, "news", r.withSize (17.0f, 17.0f).translated (0.0f, 1.0f), text3, Ease::clamp01 (hover.value), 1.8f);
+        g.setColour (text3);
+        g.setFont (AethFonts::body (14.5f, 500));
+        g.drawText (plugin.changelog, r.withHeight (20.0f).withTrimmedLeft (25.0f), juce::Justification::centredLeft, true);
+    }
+}
+
+void DiscoverRow::resized()
+{
+    auto b = body();
+    art.setBounds (b.reduced (1).withWidth (juce::jlimit (240, 420, (int) ((float) b.getWidth() * 0.34f))));
+    layoutButtons();
+}
+
+void DiscoverRow::layoutButtons()
+{
+    auto row = body().withTrimmedLeft (art.getWidth() + 30).removeFromBottom (44 + 22).removeFromTop (44);
+    mainButton.setBounds (row.removeFromLeft (juce::roundToInt (mainWidth.value)));
+    row.removeFromLeft (10);
+    moreButton.setBounds (row.removeFromLeft (42).reduced (0, 1));
+    row.removeFromLeft (18);
+    status.setBounds (row.withTrimmedRight (20));
 }
 
 //==============================================================================
@@ -416,309 +399,423 @@ SoonCard::SoonCard (juce::String t, juce::String x)
 
 void SoonCard::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (card.brighter (0.03f * hover.value));
-    g.fillRoundedRectangle (b, 16.0f);
-    g.setColour (line.interpolatedWith (lineHi, hover.value));
-    g.drawRoundedRectangle (b, 16.0f, 1.0f);
+    const float h = Ease::clamp01 (hover.value);
+    auto b = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.16f + 0.25f * h));
+    g.fillRoundedRectangle (b, 8.0f);
+    juce::Path outline, dashed;
+    outline.addRoundedRectangle (b, 8.0f);
+    const float dashes[] = { 5.0f, 5.0f };
+    juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
+    g.setColour (juce::Colour (0xffa4a8a6).interpolatedWith (dark, h));
+    g.fillPath (dashed);
 
-    auto r = b.reduced (24.0f, 20.0f);
-    g.setColour (text3);
-    g.setFont (AethFonts::body (11.0f, 700, 0.22f));
-    g.drawText (RU ("СКОРО"), r.removeFromTop (18.0f), juce::Justification::centredLeft, false);
-
-    auto plus = juce::Rectangle<float> (b.getRight() - 24.0f - 30.0f, b.getY() + 18.0f, 30.0f, 30.0f);
-    g.setColour (lineHi);
-    g.drawEllipse (plus.reduced (0.5f), 1.0f);
-    drawAethIcon (g, "plus", plus.reduced (8.0f), AethColours::text2.interpolatedWith (AethColours::text, hover.value));
-
-    r.removeFromTop (14.0f);
-    g.setColour (::AethColours::text);
-    g.setFont (AethFonts::body (18.0f, 700));
-    g.drawText (title, r.removeFromTop (26.0f), juce::Justification::centredLeft, false);
-    g.setColour (text3);
-    g.setFont (AethFonts::body (13.5f, 500));
-    g.drawText (text, r.removeFromTop (22.0f), juce::Justification::centredLeft, false);
+    drawAethIcon (g, "plus", juce::Rectangle<float> (26.0f, 26.0f).withCentre ({ b.getX() + 40.0f, b.getCentreY() }), text2.interpolatedWith (ink, h), h);
+    auto r = b.withTrimmedLeft (74.0f).withSizeKeepingCentre (b.getWidth() - 90.0f, 52.0f).withX (b.getX() + 74.0f);
+    g.setColour (ink);
+    g.setFont (AethFonts::body (18.0f, 600));
+    g.drawText (title, r.removeFromTop (27.0f), juce::Justification::centredLeft, true);
+    g.setColour (text2);
+    g.setFont (AethFonts::body (15.0f));
+    g.drawText (text, r, juce::Justification::centredLeft, true);
 }
 
 //==============================================================================
-PluginsPage::PluginsPage (MainComponent& o, bool updates)
-    : owner (o), updatesOnly (updates),
-      soon1 (RU ("Новый плагин"), RU ("Уже в работе. Анонс — в Telegram-канале.")),
-      soon2 (RU ("Ещё один"), RU ("Место для следующего инструмента."))
+Page::Page (MainComponent& o, const juce::String& h) : owner (o), heading (h)
 {
-    holder.onPaint = [this] (juce::Graphics& g)
-    {
-        if (soonLabelY >= 0)
-        {
-            g.setColour (text);
-            g.setFont (AethFonts::body (17.0f, 700));
-            g.drawText (RU ("Скоро в Aeth"), 2, soonLabelY, 400, 28, juce::Justification::centredLeft);
-        }
-    };
-    holder.addChildComponent (soon1);
-    holder.addChildComponent (soon2);
-
-    retryButton.setButtonText (RU ("Повторить"));
-    retryButton.onClick = [this] { owner.catalogService.refresh(); };
-    addChildComponent (retryButton);
-
     viewport.setViewedComponent (&holder, false);
-    viewport.setScrollBarsShown (true, false);
-    viewport.setScrollBarThickness (10);
     addAndMakeVisible (viewport);
+    addAndMakeVisible (head);
+    addChildComponent (empty);
 }
 
-void PluginsPage::rebuild()
+int Page::headingEnd() const
 {
-    auto all = owner.listPlugins();
-    std::vector<AethPlugin> shown;
-    const auto q = owner.getSearchText().toLowerCase();
-    for (auto& p : all)
+    return margin + juce::roundToInt (juce::GlyphArrangement::getStringWidth (AethFonts::display (37.0f), heading)
+                                      + (count.isEmpty() ? 0.0f : 14.0f + juce::GlyphArrangement::getStringWidth (AethFonts::body (22.0f), count)));
+}
+
+void Page::paintHead (juce::Graphics& g)
+{
+    const auto f = AethFonts::display (37.0f);
+    g.setColour (ink);
+    g.setFont (f);
+    g.drawText (heading, juce::Rectangle<float> ((float) margin, 8.0f, 420.0f, 44.0f), juce::Justification::centredLeft, false);
+    if (count.isNotEmpty())
     {
+        g.setColour (text3);
+        g.setFont (AethFonts::body (22.0f));
+        g.drawText (count, juce::Rectangle<float> ((float) margin + 14.0f + juce::GlyphArrangement::getStringWidth (f, heading), 9.0f, 80.0f, 44.0f),
+                    juce::Justification::centredLeft, false);
+    }
+    hairline (g, (float) margin, (float) headHeight - 1.0f, (float) getWidth() - (float) margin * 2.0f);
+}
+
+void Page::resized()
+{
+    head.setBounds (getLocalBounds().removeFromTop (headHeight));
+    layoutHead (getLocalBounds().removeFromTop (headHeight - 1).reduced (margin, 0));
+    viewport.setBounds (getLocalBounds().withTrimmedTop (headHeight));
+    empty.setBounds (viewport.getBounds());
+    relayout (false);
+}
+
+void Page::relayout (bool glide)
+{
+    if (viewport.getWidth() <= 0) return;
+    const int h = layoutContent (viewport.getWidth(), glide);
+    holder.setSize (viewport.getWidth(), juce::jmax (1, h));
+}
+
+//==============================================================================
+LibraryPage::LibraryPage (MainComponent& o) : Page (o, RU ("Библиотека"))
+{
+    tabs.addItem (RU ("Все"));
+    tabs.addItem (RU ("Установленные"));
+    tabs.addItem (RU ("Обновления"));
+    tabs.onSelect = [this] (int i) { setFilter (i); };
+    head.addAndMakeVisible (tabs);
+    empty.button.onClick = [this] { owner.catalogService.refresh(); };
+}
+
+void LibraryPage::layoutHead (juce::Rectangle<int> r)
+{
+    tabs.setBounds (r.withLeft (juce::jmax (headingEnd() + 34, r.getX() + 210)).withHeight (r.getHeight()));
+    int x = 0;
+    for (int i = 0; i < 3; ++i)
+    {
+        const int w = tabs.idealWidth (i);
+        tabs.setItemBounds (i, { x, 14, w, 34 });
+        x += w + 6;
+    }
+}
+
+void LibraryPage::setFilter (int i)
+{
+    if (i == tabs.getSelected()) return;
+    tabs.setSelected (i);
+    viewport.setViewPosition (0, 0);
+    applyFilter (true);
+}
+
+void LibraryPage::rebuild()
+{
+    // keep existing cards: nothing flickers when the catalog is refreshed
+    juce::OwnedArray<PluginCard> old;
+    old.swapWith (cards);
+    for (auto& p : owner.listPlugins())
+    {
+        PluginCard* c = nullptr;
+        for (int i = 0; i < old.size(); ++i)
+            if (old[i]->plugin.id == p.id) { c = old.removeAndReturn (i); break; }
+        if (c == nullptr)
+        {
+            c = new PluginCard (owner, p);
+            holder.addChildComponent (c);
+        }
+        else c->update (p);
+        cards.add (c);
+    }
+    shown.erase (std::remove_if (shown.begin(), shown.end(), [this] (auto* c) { return ! cards.contains (c); }), shown.end());
+    applyFilter (isShowing());
+}
+
+void LibraryPage::refresh()
+{
+    for (auto* c : cards) c->refresh();
+    applyFilter (isShowing());
+}
+
+void LibraryPage::applyFilter (bool animated)
+{
+    const auto q = owner.getSearchText().toLowerCase();
+    const int filter = tabs.getSelected();
+    std::vector<PluginCard*> next;
+    for (auto* c : cards)
+    {
+        auto& p = c->plugin;
         const auto st = owner.installer.getState (p);
-        if (updatesOnly && st != Installer::State::updateAvailable && st != Installer::State::needsNewerLauncher) continue;
+        const bool installed = owner.installer.isInstalled (p.id);
+        const bool update = st == Installer::State::updateAvailable || (st == Installer::State::needsNewerLauncher && installed);
+        if ((filter == 1 && ! installed) || (filter == 2 && ! update)) continue;
         if (q.isNotEmpty() && ! (p.name.toLowerCase().contains (q) || p.tagline.toLowerCase().contains (q)
                                  || p.category.toLowerCase().contains (q) || p.description.toLowerCase().contains (q)))
             continue;
-        shown.push_back (p);
-    }
-
-    // reuse existing cards where possible (keeps images and avoids flicker)
-    juce::OwnedArray<PluginCard> old;
-    old.swapWith (cards);
-    for (auto& p : shown)
-    {
-        PluginCard* card = nullptr;
-        for (int i = 0; i < old.size(); ++i)
-            if (old[i]->plugin.id == p.id) { card = old.removeAndReturn (i); break; }
-        if (card == nullptr) card = new PluginCard (owner, p);
-        else card->update (p);
-        holder.addAndMakeVisible (card);
-        cards.add (card);
+        next.push_back (c);
     }
 
     const auto status = owner.catalogService.getStatus();
-    emptyTitle = emptyText = {};
-    retryButton.setVisible (false);
-    if (cards.isEmpty())
+    if (! next.empty())
+        empty.set ({}, {}, false);
+    else if (! owner.catalogService.hasCatalog() && cards.isEmpty())
     {
-        if (! owner.catalogService.hasCatalog())
+        if (status == CatalogService::Status::checking || status == CatalogService::Status::idle)
+            empty.set (RU ("Загружаю каталог"), RU ("Это пара секунд."), true);
+        else
+            empty.set (RU ("Нет связи с Aeth"), RU ("Проверь интернет и попробуй ещё раз."), false, RU ("Повторить"));
+    }
+    else if (q.isNotEmpty()) empty.set (RU ("Ничего не нашлось"), RU ("По запросу «") + owner.getSearchText() + RU ("» плагинов нет."), false);
+    else if (filter == 2)    empty.set (RU ("Всё обновлено"), RU ("Когда выйдут новые версии, они появятся здесь."), false);
+    else                     empty.set (RU ("Пока ничего не установлено"), RU ("Открой вкладку «Все» и выбери первый плагин."), false);
+
+    count = cards.isEmpty() ? juce::String() : juce::String ((int) next.size()).paddedLeft ('0', 2);
+    tabs.setBadge (2, owner.countUpdates());
+    layoutHead (getLocalBounds().removeFromTop (headHeight - 1).reduced (margin, 0));
+    head.repaint();
+
+    const auto was = shown;
+    shown = next;
+    for (auto* c : cards)
+        if (std::find (next.begin(), next.end(), c) == next.end() && c->isVisible())
         {
-            if (status == CatalogService::Status::checking || status == CatalogService::Status::idle)
-            {
-                emptyTitle = RU ("Загружаю каталог");
-                emptyText = RU ("Это пара секунд.");
-            }
-            else
-            {
-                emptyTitle = RU ("Нет связи с Aeth");
-                emptyText = RU ("Проверь интернет и попробуй ещё раз.");
-                retryButton.setVisible (true);
-            }
+            if (animated) c->mover.leave ({ 0.0f, 12.0f });
+            else c->setVisible (false);
         }
-        else if (q.isNotEmpty())  { emptyTitle = RU ("Ничего не нашлось"); emptyText = RU ("По запросу «") + owner.getSearchText() + RU ("» плагинов нет."); }
-        else if (updatesOnly)     { emptyTitle = RU ("Всё обновлено"); emptyText = RU ("Когда выйдут новые версии, они появятся здесь."); }
-    }
-    showSoon = ! updatesOnly && q.isEmpty() && owner.catalogService.hasCatalog();
-    layoutCards();
-    repaint();
+    relayout (animated);
+    int fresh = 0;
+    for (auto* c : next)
+        if (! c->isVisible() || c->mover.isLeaving())
+        {
+            if (animated) c->mover.enter ({ 0.0f, 18.0f }, 0.045 * fresh++);
+            else c->setVisible (true);
+        }
 }
 
-void PluginsPage::refreshCards()
+int LibraryPage::layoutContent (int width, bool glide)
 {
-    for (auto* c : cards)
-        c->refresh();
-}
-
-void PluginsPage::playEntrance()
-{
-    for (int i = 0; i < cards.size(); ++i)
-        cards[i]->appear (0.06 * i);
-}
-
-void PluginsPage::paint (juce::Graphics& g)
-{
-    if (emptyTitle.isEmpty())
-        return;
-    auto r = getLocalBounds().withHeight (juce::jmin (getHeight(), 340));
-    const auto c = r.getCentre().toFloat();
-    drawAethMark (g, { c.x, c.y - 56.0f }, 22.0f, text3);
-    g.setColour (text);
-    g.setFont (AethFonts::body (19.0f, 700));
-    g.drawText (emptyTitle, juce::Rectangle<float> (0.0f, c.y - 12.0f, (float) getWidth(), 28.0f), juce::Justification::centred, false);
-    g.setColour (text2);
-    g.setFont (AethFonts::body (14.0f, 500));
-    g.drawText (emptyText, juce::Rectangle<float> (0.0f, c.y + 18.0f, (float) getWidth(), 22.0f), juce::Justification::centred, false);
-}
-
-void PluginsPage::resized()
-{
-    viewport.setBounds (getLocalBounds());
-    const int cy = juce::jmin (getHeight(), 340) / 2;
-    retryButton.setBounds (getWidth() / 2 - 80, cy + 58, 160, 44);
-    layoutCards();
-}
-
-void PluginsPage::layoutCards()
-{
-    const int w = juce::jmax (400, viewport.getWidth() - 14);
-    int y = 2;
-    for (auto* c : cards)
+    const int gap = 17, inner = width - margin * 2;
+    // two columns as long as they fit; more only when there is something to fill them with
+    const int roomy = juce::jmin ((inner + gap) / (450 + gap), cards.size());
+    const int cols = juce::jmax (roomy, inner >= 2 * 350 + gap ? 2 : 1);
+    int i = 0, y = 0, h = 0;
+    for (auto* c : shown)
     {
-        c->setBounds (0, y, w, PluginCard::height);
-        y += PluginCard::height + 18;
+        const int col = i % cols, row = i / cols;
+        const int x0 = margin + (inner + gap) * col / cols, x1 = margin + (inner + gap) * (col + 1) / cols - gap;
+        h = juce::roundToInt ((float) (x1 - x0) * 0.585f) + PluginCard::footHeight;
+        y = 22 + row * (h + gap);
+        const auto cell = juce::Rectangle<int> (x0, y, x1 - x0, h).expanded (PluginTile::pad);
+        c->mover.place (cell, glide && c->isVisible() && ! c->mover.isLeaving());
+        ++i;
     }
+    return shown.empty() ? 1 : y + h + 22;
+}
 
-    soon1.setVisible (showSoon);
-    soon2.setVisible (showSoon);
-    soonLabelY = -1;
-    if (showSoon)
+void LibraryPage::playEntrance()
+{
+    int i = 0;
+    head.setVisible (false);
+    headMover.enter ({ 0.0f, 18.0f }, 0.40);
+    for (auto* c : shown)
     {
-        y += 8;
-        soonLabelY = y;
-        y += 40;
-        const int half = (w - 18) / 2;
-        soon1.setBounds (0, y, half, 132);
-        soon2.setBounds (half + 18, y, w - half - 18, 132);
-        y += 132 + 10;
+        c->setVisible (false);
+        c->mover.enter ({ 0.0f, 34.0f }, 0.44 + 0.10 * i);
+        c->art.playIntro (0.66 + 0.14 * i);
+        ++i;
     }
-    holder.setSize (w, juce::jmax (1, y + 8));
-    holder.repaint();
 }
 
 //==============================================================================
-DownloadsPage::DownloadsPage (MainComponent& o) : Animated (static_cast<juce::Component&> (*this)), owner (o)
+DiscoverPage::DiscoverPage (MainComponent& o)
+    : Page (o, RU ("Обзор")),
+      soon1 (RU ("Новый плагин"), RU ("Уже в работе. Анонс — в Telegram.")),
+      soon2 (RU ("Ещё один"), RU ("Место для следующего инструмента."))
 {
-    clearButton.setButtonText (RU ("Очистить список"));
-    clearButton.onClick = [this] { owner.downloads.clearFinished(); };
-    addAndMakeVisible (clearButton);
+    for (auto* c : std::initializer_list<juce::Component*> { &soonLabel, &soon1, &soon2 })
+        holder.addAndMakeVisible (c);
 }
 
-void DownloadsPage::resized()
+void DiscoverPage::Label::paint (juce::Graphics& g)
 {
-    clearButton.setBounds (getWidth() - clearButton.idealWidth(), 0, clearButton.idealWidth(), 36);
+    g.setColour (ink);
+    g.setFont (AethFonts::display (25.0f));
+    g.drawText (RU ("Скоро в Aeth"), getLocalBounds(), juce::Justification::centredLeft, false);
+}
+
+void DiscoverPage::rebuild()
+{
+    juce::OwnedArray<DiscoverRow> old;
+    old.swapWith (rows);
+    for (auto& p : owner.catalog.plugins)
+    {
+        DiscoverRow* r = nullptr;
+        for (int i = 0; i < old.size(); ++i)
+            if (old[i]->plugin.id == p.id) { r = old.removeAndReturn (i); break; }
+        if (r == nullptr) { r = new DiscoverRow (owner, p); holder.addAndMakeVisible (r); }
+        else r->update (p);
+        rows.add (r);
+    }
+    for (auto* c : std::initializer_list<juce::Component*> { &soonLabel, &soon1, &soon2 })
+        c->setVisible (! rows.isEmpty());
+    if (rows.isEmpty()) empty.set (RU ("Каталог пока недоступен"), RU ("Как только появится связь, здесь будут все плагины Aeth."), false);
+    else empty.set ({}, {}, false);
+    relayout (false);
+}
+
+int DiscoverPage::layoutContent (int width, bool)
+{
+    int y = 22;
+    const int w = width - margin * 2;
+    for (auto* r : rows)
+    {
+        r->setBounds (juce::Rectangle<int> (margin, y, w, DiscoverRow::rowHeight).expanded (PluginTile::pad));
+        y += DiscoverRow::rowHeight + 17;
+    }
+    if (rows.isEmpty()) return 1;
+    soonLabel.setBounds (margin, y + 8, w, 34);
+    y += 54;
+    const int half = (w - 17) / 2;
+    soon1.setBounds (margin, y, half, 96);
+    soon2.setBounds (margin + w - half, y, half, 96);
+    return y + 96 + 22;
+}
+
+//==============================================================================
+DownloadsPage::Row::Row (std::shared_ptr<AethJob> j)
+    : Animated (static_cast<juce::Component&> (*this)), job (std::move (j)), phase (job->phase.load())
+{
+    cancel.setFontSize (15.0f);
+    cancel.setLabel (RU ("Отменить"), {}, false);
+    cancel.onClick = [this] { job->cancelRequested = true; };
+    addAndMakeVisible (status);
+    addChildComponent (cancel);
+    finished.snap (job->isActive() ? 0.0f : 1.0f);
+    refresh();
+}
+
+void DownloadsPage::Row::refresh()
+{
+    const auto now = job->phase.load();
+    const bool changed = now != phase;
+    phase = now;
+    juce::String s;
+    switch (now)
+    {
+        case AethJob::Phase::queued:      s = RU ("В очереди"); break;
+        case AethJob::Phase::downloading: s = percent (job->progress.load()) + dot + megabytes (job->bytesDone.load()) + RU (" из ") + megabytes (job->bytesTotal.load()) + RU (" МБ"); break;
+        case AethJob::Phase::installing:  s = job->kind == AethJob::Kind::uninstall ? RU ("Удаляю…") : RU ("Проверено, устанавливаю…"); break;
+        case AethJob::Phase::done:        s = job->kind == AethJob::Kind::uninstall ? RU ("Удалён") : job->kind == AethJob::Kind::launcher ? RU ("Скачано и проверено")
+                                              : RU ("Готово: подпись и контрольная сумма сошлись"); break;
+        case AethJob::Phase::failed:      s = RU ("Ошибка: ") + job->getError(); break;
+        case AethJob::Phase::cancelled:   s = RU ("Отменено"); break;
+    }
+    status.setText (s, changed);
+    bar.target = now == AethJob::Phase::downloading || now == AethJob::Phase::queued ? job->progress.load() : 1.0f;
+    finished.target = job->isActive() ? 0.0f : 1.0f;
+    cancel.setVisible (job->isActive() && now != AethJob::Phase::installing);
+    if (changed) repaint();
+    kick();
+}
+
+bool DownloadsPage::Row::animate (double dt)
+{
+    bool b = bar.tick (dt);
+    b = finished.tick (dt) || b;
+    if (job->isActive()) { spin += dt; b = ! instantMode; }
+    repaint();
+    return b;
+}
+
+void DownloadsPage::Row::resized()
+{
+    status.setBounds (72, 42, getWidth() - 72 - 130, 22);
+    cancel.setBounds (getWidth() - 16 - 104, (getHeight() - 38) / 2, 104, 38);
+}
+
+void DownloadsPage::Row::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (card);
+    g.fillRoundedRectangle (b, 8.0f);
+    g.setColour (juce::Colour (0xffb6bab8));
+    g.drawRoundedRectangle (b, 8.0f, 1.0f);
+
+    const juce::Point<float> c (40.0f, b.getCentreY());
+    const float f = Ease::clamp01 (finished.value);
+    if (f < 1.0f) drawSpinner (g, c, 12.0f, spin, ink.withMultipliedAlpha (1.0f - f));
+    if (f > 0.0f)
+    {
+        const bool bad = phase == AethJob::Phase::failed;
+        const float s = 28.0f * (0.6f + 0.4f * f);
+        const char* icon = bad ? "alert" : phase == AethJob::Phase::cancelled ? "close" : job->kind == AethJob::Kind::uninstall ? "trash" : "ok";
+        drawAethIcon (g, icon, juce::Rectangle<float> (s, s).withCentre (c), (bad ? danger : ink).withMultipliedAlpha (f));
+    }
+    const juce::String what = job->kind == AethJob::Kind::uninstall ? RU ("Удаление ") : job->kind == AethJob::Kind::update ? RU ("Обновление ")
+                            : job->kind == AethJob::Kind::launcher ? juce::String() : RU ("Установка ");
+    g.setColour (ink);
+    g.setFont (AethFonts::body (17.0f, 600));
+    g.drawText (what + job->title, juce::Rectangle<float> (72.0f, 17.0f, b.getWidth() - 210.0f, 24.0f), juce::Justification::centredLeft, true);
+
+    if (f < 1.0f)
+    {
+        auto r = juce::Rectangle<float> (72.0f, b.getBottom() - 13.0f, b.getWidth() - 72.0f - 18.0f, 4.0f);
+        g.setColour (juce::Colour (0xffcbcecd).withMultipliedAlpha (1.0f - f));
+        g.fillRoundedRectangle (r, 2.0f);
+        g.setColour (dark.withMultipliedAlpha (1.0f - f));
+        g.fillRoundedRectangle (r.withWidth (juce::jmax (4.0f, r.getWidth() * Ease::clamp01 (bar.value))), 2.0f);
+    }
+}
+
+DownloadsPage::DownloadsPage (MainComponent& o) : Page (o, RU ("Загрузки"))
+{
+    clearButton.setLabel (RU ("Очистить список"), {}, false);
+    clearButton.setFontSize (15.5f);
+    clearButton.onClick = [this] { owner.downloads.clearFinished(); };
+    head.addChildComponent (clearButton);
+}
+
+void DownloadsPage::layoutHead (juce::Rectangle<int> r)
+{
+    const int w = clearButton.idealWidth();
+    clearButton.setBounds (r.getRight() - w, 14, w, 34);
 }
 
 void DownloadsPage::refresh()
 {
-    const auto jobs = owner.downloads.getJobs();
-    for (auto it = bars.begin(); it != bars.end();)
-        it = std::any_of (jobs.begin(), jobs.end(), [&] (auto& j) { return j.get() == it->first; }) ? std::next (it) : bars.erase (it);
-    for (auto& job : jobs)
-    {
-        auto& s = bars[job.get()];
-        s.target = job->phase.load() == AethJob::Phase::installing || job->phase.load() == AethJob::Phase::done ? 1.0f : job->progress.load();
-    }
-    kick();
-    repaint();
-}
-
-bool DownloadsPage::animate (double dt)
-{
-    bool busy = false;
-    for (auto& [k, s] : bars)
-        busy = s.tick (dt, 6.0f) || busy;
-    repaint();
-    return busy || owner.downloads.getNumActive() > 0;
-}
-
-void DownloadsPage::paint (juce::Graphics& g)
-{
-    cancelAreas.clear();
     auto jobs = owner.downloads.getJobs();
-    std::reverse (jobs.begin(), jobs.end());
-
-    g.setColour (text3);
-    g.setFont (AethFonts::body (11.0f, 700, 0.22f));
-    g.drawText (RU ("АКТИВНОСТЬ"), 0, 0, 300, 36, juce::Justification::centredLeft);
-
-    if (jobs.empty())
+    std::reverse (jobs.begin(), jobs.end());        // newest first
+    const bool animated = isShowing();
+    juce::OwnedArray<Row> old;
+    old.swapWith (rows);
+    bool anyFinished = false;
+    juce::Array<Row*> fresh;
+    for (auto& j : jobs)
     {
-        auto c = juce::Point<float> ((float) getWidth() * 0.5f, 150.0f);
-        drawAethIcon (g, "download", juce::Rectangle<float> (34.0f, 34.0f).withCentre ({ c.x, c.y - 40.0f }), text3);
-        g.setColour (text);
-        g.setFont (AethFonts::body (19.0f, 700));
-        g.drawText (RU ("Пока пусто"), juce::Rectangle<float> (0.0f, c.y, (float) getWidth(), 28.0f), juce::Justification::centred, false);
-        g.setColour (text2);
-        g.setFont (AethFonts::body (14.0f, 500));
-        g.drawText (RU ("Установки и обновления будут видны здесь."), juce::Rectangle<float> (0.0f, c.y + 30.0f, (float) getWidth(), 22.0f),
-                    juce::Justification::centred, false);
-        return;
-    }
-
-    int y = 50;
-    for (auto& job : jobs)
-    {
-        if (y > getHeight() - 80) break;
-        auto row = juce::Rectangle<int> (0, y, getWidth(), 76);
-        g.setColour (card);
-        g.fillRoundedRectangle (row.toFloat(), 14.0f);
-        g.setColour (line);
-        g.drawRoundedRectangle (row.toFloat().reduced (0.5f), 14.0f, 1.0f);
-
-        const auto phase = job->phase.load();
-        auto inner = row.reduced (20, 0);
-        auto iconArea = inner.removeFromLeft (40).withSizeKeepingCentre (40, 40).toFloat();
-        g.setColour (juce::Colours::white.withAlpha (0.05f));
-        g.fillEllipse (iconArea);
-        const bool failed = phase == AethJob::Phase::failed;
-        drawAethIcon (g, failed ? "close" : phase == AethJob::Phase::done ? "check" : job->kind == AethJob::Kind::uninstall ? "close" : "download",
-                      iconArea.reduced (11.0f), failed ? danger : phase == AethJob::Phase::done ? ok : text);
-        inner.removeFromLeft (16);
-
-        juce::String what = job->kind == AethJob::Kind::uninstall ? RU ("Удаление ")
-                          : job->kind == AethJob::Kind::update ? RU ("Обновление ")
-                          : job->kind == AethJob::Kind::launcher ? juce::String() : RU ("Установка ");
-        auto textArea = inner.withTrimmedRight (job->isActive() ? 330 : 0).reduced (0, 17);
-        g.setColour (text);
-        g.setFont (AethFonts::body (15.0f, 700));
-        g.drawText (what + job->title, textArea.removeFromTop (22), juce::Justification::centredLeft);
-
-        juce::String st;
-        switch (phase)
+        Row* r = nullptr;
+        for (int i = 0; i < old.size(); ++i)
+            if (old[i]->job == j) { r = old.removeAndReturn (i); break; }
+        if (r == nullptr)
         {
-            case AethJob::Phase::queued:      st = RU ("В очереди"); break;
-            case AethJob::Phase::downloading: st = juce::String (juce::roundToInt (job->progress.load() * 100.0f)) + "%" + dot
-                                                   + formatBytes (job->bytesDone.load()) + RU (" из ") + formatBytes (job->bytesTotal.load()); break;
-            case AethJob::Phase::installing:  st = job->kind == AethJob::Kind::uninstall ? RU ("Удаляю...") : RU ("Проверено, устанавливаю..."); break;
-            case AethJob::Phase::done:        st = job->kind == AethJob::Kind::uninstall ? RU ("Удалено")
-                                                   : job->kind == AethJob::Kind::launcher ? RU ("Скачано и проверено")
-                                                   : RU ("Готово: подпись и контрольная сумма сошлись"); break;
-            case AethJob::Phase::failed:      st = RU ("Ошибка: ") + job->getError(); break;
-            case AethJob::Phase::cancelled:   st = RU ("Отменено"); break;
+            r = new Row (j);
+            holder.addChildComponent (r);
+            fresh.add (r);
         }
-        g.setColour (failed ? danger : text2);
-        g.setFont (AethFonts::body (13.0f, 500));
-        g.drawText (st, textArea.removeFromTop (20), juce::Justification::centredLeft);
-
-        if (job->isActive())
-        {
-            auto& s = bars[job.get()];
-            drawProgress (g, { (float) row.getRight() - 330.0f, (float) row.getCentreY() - 2.0f, 200.0f, 4.0f }, s.value, nowSeconds());
-            auto cancel = juce::Rectangle<int> (row.getRight() - 112, row.getCentreY() - 18, 92, 36);
-            g.setColour (lineHi);
-            g.drawRoundedRectangle (cancel.toFloat().reduced (0.5f), 10.0f, 1.0f);
-            g.setColour (text);
-            g.setFont (AethFonts::body (13.5f, 600));
-            g.drawText (RU ("Отменить"), cancel, juce::Justification::centred);
-            cancelAreas.push_back ({ cancel, job });
-        }
-        y += 88;
+        else r->refresh();
+        anyFinished = anyFinished || ! j->isActive();
+        rows.add (r);
     }
+    clearButton.setVisible (anyFinished);
+    count = rows.isEmpty() ? juce::String() : juce::String (rows.size()).paddedLeft ('0', 2);
+    empty.set (rows.isEmpty() ? RU ("Пока пусто") : juce::String(), RU ("Установки и обновления будут видны здесь."), false);
+    relayout (animated);
+    for (auto* r : fresh)
+        if (animated) r->mover.enter ({ 0.0f, -16.0f }); else r->setVisible (true);
+    head.repaint();
 }
 
-void DownloadsPage::mouseUp (const juce::MouseEvent& e)
+int DownloadsPage::layoutContent (int width, bool glide)
 {
-    for (auto& [area, job] : cancelAreas)
-        if (area.contains (e.getPosition()))
-            job->cancelRequested = true;
+    int y = 22;
+    for (auto* r : rows)
+    {
+        r->mover.place ({ margin, y, width - margin * 2, 82 }, glide);
+        y += 92;
+    }
+    return y + 12;
 }
 
 //==============================================================================
-static constexpr int settingsRowH = 68;
-
-SettingsPage::SettingsPage (MainComponent& o) : owner (o)
+SettingsPage::SettingsPage (MainComponent& o) : Page (o, RU ("Настройки"))
 {
     auto* props = owner.settings.get();
     autoCheck.setToggleState (props->getBoolValue ("autoCheck", true), juce::dontSendNotification);
@@ -732,192 +829,329 @@ SettingsPage::SettingsPage (MainComponent& o) : owner (o)
     autoUpdate.onClick = [this] { owner.settings->setValue ("autoUpdate", autoUpdate.getToggleState()); };
     splash.onClick = [this] { owner.settings->setValue ("splash", splash.getToggleState()); };
 
-    checkNow.setButtonText (RU ("Проверить"));
+    checkNow.setLabel (RU ("Проверить"), "refresh", false);
     checkNow.onClick = [this] { owner.catalogService.refresh(); };
     for (auto* b : { &openVst3, &openAu, &openApps })
-        b->setButtonText (RU ("Открыть"));
+        b->setLabel (RU ("Открыть"), "folder", false);
     openVst3.onClick = [] { auto f = Installer::getVst3Folder(); f.createDirectory(); f.startAsProcess(); };
     openAu.onClick = [] { auto f = Installer::getAuFolder(); f.createDirectory(); f.startAsProcess(); };
     openApps.onClick = [] { auto f = Installer::getAppsFolder(); f.createDirectory(); f.startAsProcess(); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &autoCheck, &autoUpdate, &splash, &checkNow, &openVst3, &openApps })
-        addAndMakeVisible (c);
-   #if JUCE_MAC
-    addAndMakeVisible (openAu);
-   #endif
+    holder.addAndMakeVisible (panel);
+    holder.addAndMakeVisible (note);
+    refresh();
 }
 
-std::vector<SettingsPage::Row> SettingsPage::rows() const
+void SettingsPage::refresh()
 {
     const auto checked = owner.catalogService.getLastChecked();
-    juce::String about = "Aeth " + aethLauncherVersion();
-    if (owner.catalogService.hasCatalog())
-        about << dot << RU ("каталог №") << juce::String (owner.catalog.sequence % 100000)
-              << (checked.toMilliseconds() > 0 ? RU (", проверен в ") + checked.formatted ("%H:%M") : juce::String());
+    juce::String about = RU ("Версия ") + aethLauncherVersion();
+    if (checked.toMilliseconds() > 0)
+        about << dot << RU ("обновления проверены в ") << checked.formatted ("%H:%M");
 
-    return {
-        { RU ("Проверять обновления автоматически"), RU ("При запуске Aeth и каждые несколько часов") },
-        { RU ("Ставить обновления сами"), RU ("Новые версии скачиваются и устанавливаются в фоне") },
-        { RU ("Заставка при запуске"), RU ("Анимация логотипа при открытии Aeth") },
-        { RU ("О программе"), about },
-        { RU ("Папка VST3"), Installer::getVst3Folder().getFullPathName(), true },
+    panel.rows = {
+        { RU ("Проверять обновления"), RU ("При запуске Aeth и каждые несколько часов"), &autoCheck, 50 },
+        { RU ("Ставить обновления сами"), RU ("Новые версии скачиваются и устанавливаются в фоне"), &autoUpdate, 50 },
+        { RU ("Заставка при запуске"), RU ("Анимация знака при открытии Aeth"), &splash, 50 },
+        { RU ("О программе"), about, &checkNow, checkNow.idealWidth() },
+        { RU ("Папка VST3"), Installer::getVst3Folder().getFullPathName(), &openVst3, openVst3.idealWidth() },
        #if JUCE_MAC
-        { RU ("Папка Audio Unit"), Installer::getAuFolder().getFullPathName(), true },
+        { RU ("Папка Audio Unit"), Installer::getAuFolder().getFullPathName(), &openAu, openAu.idealWidth() },
        #endif
-        { RU ("Приложения"), Installer::getAppsFolder().getFullPathName(), true },
+        { RU ("Приложения"), Installer::getAppsFolder().getFullPathName(), &openApps, openApps.idealWidth() },
     };
+    for (auto& r : panel.rows)
+        panel.addAndMakeVisible (r.control);
+    panel.repaint();
+    relayout (false);
 }
 
-void SettingsPage::resized()
+int SettingsPage::layoutContent (int width, bool)
 {
-    const int right = getWidth() - 22;
-    auto rowY = [] (int i) { return i * settingsRowH; };
-    auto place = [&] (juce::Component& c, int i, int w) { c.setBounds (right - w, rowY (i) + (settingsRowH - 40) / 2, w, 40); };
-    place (autoCheck, 0, 46);
-    place (autoUpdate, 1, 46);
-    place (splash, 2, 46);
-    place (checkNow, 3, checkNow.idealWidth());
-    place (openVst3, 4, openVst3.idealWidth());
-   #if JUCE_MAC
-    place (openAu, 5, openAu.idealWidth());
-    place (openApps, 6, openApps.idealWidth());
-   #else
-    place (openApps, 5, openApps.idealWidth());
-   #endif
+    const int w = width - margin * 2;
+    panel.setBounds (margin, 22, w, (int) panel.rows.size() * rowHeight);
+    for (size_t i = 0; i < panel.rows.size(); ++i)
+        panel.rows[i].control->setBounds (w - 20 - panel.rows[i].width, (int) i * rowHeight + (rowHeight - 40) / 2, panel.rows[i].width, 40);
+    note.setBounds (margin, panel.getBottom() + 16, w, 76);
+    return note.getBottom() + 22;
 }
 
-void SettingsPage::paint (juce::Graphics& g)
+void SettingsPage::Panel::paint (juce::Graphics& g)
 {
-    const auto list = rows();
-    auto box = juce::Rectangle<float> (0.0f, 0.0f, (float) getWidth(), (float) (list.size() * settingsRowH));
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
     g.setColour (card);
-    g.fillRoundedRectangle (box, 16.0f);
-    g.setColour (line);
-    g.drawRoundedRectangle (box.reduced (0.5f), 16.0f, 1.0f);
-
-    for (size_t i = 0; i < list.size(); ++i)
+    g.fillRoundedRectangle (b, 8.0f);
+    g.setColour (juce::Colour (0xffb6bab8));
+    g.drawRoundedRectangle (b, 8.0f, 1.0f);
+    for (size_t i = 0; i < rows.size(); ++i)
     {
-        auto r = juce::Rectangle<int> (0, (int) i * settingsRowH, getWidth(), settingsRowH);
+        const float y = (float) ((int) i * rowHeight);
         if (i > 0)
         {
-            g.setColour (line);
-            g.fillRect (r.getX() + 22, r.getY(), r.getWidth() - 44, 1);
+            g.setColour (lineSoft);
+            g.fillRect (20.0f, y, b.getWidth() - 40.0f, 1.0f);
         }
-        auto t = r.withTrimmedRight (200).reduced (22, 14);
-        g.setColour (text);
-        g.setFont (AethFonts::body (14.5f, 700));
-        g.drawText (list[i].title, t.removeFromTop (20), juce::Justification::centredLeft);
-        g.setColour (text3);
-        g.setFont (AethFonts::body (13.0f, 500));
-        g.drawText (list[i].detail, t, juce::Justification::centredLeft);
+        g.setColour (ink);
+        g.setFont (AethFonts::body (17.0f, 600));
+        g.drawText (rows[i].title, juce::Rectangle<float> (20.0f, y + 12.0f, b.getWidth() - 220.0f, 24.0f), juce::Justification::centredLeft, true);
+        g.setColour (text2);
+        g.setFont (AethFonts::body (14.5f));
+        g.drawText (rows[i].detail, juce::Rectangle<float> (20.0f, y + 35.0f, b.getWidth() - 220.0f, 22.0f), juce::Justification::centredLeft, true);
     }
+}
 
-    auto sec = juce::Rectangle<float> (0.0f, box.getBottom() + 20.0f, (float) getWidth(), 78.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.03f));
-    g.fillRoundedRectangle (sec, 16.0f);
-    g.setColour (line);
-    g.drawRoundedRectangle (sec.reduced (0.5f), 16.0f, 1.0f);
-    drawAethIcon (g, "shield", sec.removeFromLeft (64.0f).withSizeKeepingCentre (24.0f, 24.0f), ok);
+void SettingsPage::Note::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat();
+    drawAethIcon (g, "shield", b.removeFromLeft (56.0f).withSizeKeepingCentre (28.0f, 28.0f), ink);
     g.setColour (text2);
-    g.setFont (AethFonts::body (13.5f, 500));
-    g.drawFittedText (RU ("Безопасность: список плагинов подписан цифровой подписью (Ed25519), каждый файл перед установкой "
-                         "сверяется с отпечатком SHA-256, а скачивает Aeth только со своего сервера релизов по HTTPS."),
-                      sec.reduced (0.0f, 10.0f).withTrimmedRight (22.0f).toNearestInt(), juce::Justification::centredLeft, 3);
+    g.setFont (AethFonts::body (14.5f));
+    g.drawFittedText (RU ("Список плагинов подписан цифровой подписью, каждый файл перед установкой сверяется с отпечатком SHA-256. "
+                         "Aeth скачивает их только со своей страницы релизов по HTTPS."),
+                      b.withTrimmedRight (20.0f).toNearestInt(), juce::Justification::centredLeft, 3, 1.0f);
 }
 
 //==============================================================================
-MainComponent::MainComponent (bool forSnapshot)
-    : Animated (static_cast<juce::Component&> (*this)), snapshotMode (forSnapshot)
+SideBar::Logo::Logo() : juce::Button ("Aeth"), Animated (static_cast<juce::Component&> (*this))
+{
+    pour.snap (1.0f);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setMouseClickGrabsKeyboardFocus (false);
+}
+
+void SideBar::Logo::buttonStateChanged()
+{
+    const bool over = isOver();
+    if (over && ! wasOver) { pour.value = 0.0f; pour.velocity = 0.0f; pour.target = 1.0f; kick(); }   // pours in again
+    wasOver = over;
+}
+
+bool SideBar::Logo::animate (double dt) { const bool b = pour.tick (dt); repaint(); return b; }
+
+void SideBar::Logo::paintButton (juce::Graphics& g, bool, bool)
+{
+    AethLockup sign;
+    sign.fill = Ease::clamp01 (pour.value);
+    sign.draw (g, { 22.0f, (float) getHeight() * 0.5f }, 18.0f, ink);
+}
+
+SideBar::News::News()
+{
+    button.setLabel (RU ("Обновить"), {}, false);
+    button.setFontSize (15.5f);
+    addAndMakeVisible (button);
+}
+
+void SideBar::News::resized() { button.setBounds (getLocalBounds().reduced (14).removeFromBottom (38)); }
+
+void SideBar::News::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (juce::Colours::white.withAlpha (0.42f));
+    g.fillRoundedRectangle (r, 8.0f);
+    g.setColour (juce::Colour (0xffa9aeab));
+    g.drawRoundedRectangle (r, 8.0f, 1.0f);
+    r = r.reduced (14.0f, 12.0f);
+    g.setColour (ink);
+    g.setFont (AethFonts::body (16.0f, 600));
+    g.drawText (title, r.removeFromTop (22.0f), juce::Justification::centredLeft, false);
+    r.removeFromTop (3.0f);
+    g.setColour (text2);
+    g.setFont (AethFonts::body (13.5f));
+    g.drawFittedText (notes, r.withTrimmedBottom (46.0f).toNearestInt(), juce::Justification::topLeft, 3, 1.0f);
+}
+
+SideBar::SideBar (MainComponent& m)
+{
+    menu.addItem (RU ("Библиотека"), "library");
+    menu.addItem (RU ("Обзор"), "discover");
+    menu.addItem (RU ("Загрузки"), "download");
+    menu.addItem (RU ("Настройки"), "gear");
+    menu.setTrailing (3, "v" + aethLauncherVersion().upToLastOccurrenceOf (".0", false, false));
+    menu.onSelect = [&m] (int i) { m.showPage ((MainComponent::PageId) i); };
+    logo.onClick = [&m] { m.showPage (MainComponent::PageId::library); };
+    news.button.onClick = [&m] { m.startLauncherUpdate(); };
+    addAndMakeVisible (menu);
+    addAndMakeVisible (logo);
+    addChildComponent (news);
+}
+
+void SideBar::showLauncherUpdate (const juce::String& version, const juce::String& notes, bool busy)
+{
+    news.title = RU ("Вышла Aeth ") + version;
+    news.notes = notes;
+    news.button.setEnabled (! busy);
+    news.repaint();
+    if (! std::exchange (newsShown, true)) newsMover.enter ({ 0.0f, 24.0f }, 0.5);
+}
+
+void SideBar::hideLauncherUpdate()
+{
+    if (std::exchange (newsShown, false)) newsMover.leave ({ 0.0f, 16.0f });
+}
+
+void SideBar::resized()
+{
+    logo.setBounds (18, 32, width - 24, 50);
+    menu.setBounds (getLocalBounds());
+    for (int i = 0; i < 3; ++i)
+        menu.setItemBounds (i, { 13, 126 + i * 55, width - 25, 48 });
+    menu.setItemBounds (3, { 13, getHeight() - 65, width - 25, 48 });
+    news.setBounds (13, getHeight() - 65 - 14 - 156, width - 25, 156);
+}
+
+void SideBar::paint (juce::Graphics& g)
+{
+    g.setGradientFill (juce::ColourGradient (sideTop, 0.0f, 0.0f, sideEnd, 0.0f, (float) getHeight(), false));
+    g.fillAll();
+}
+
+//==============================================================================
+HeaderBar::HeaderBar()
+{
+    addAndMakeVisible (search);
+    addAndMakeVisible (refresh);
+    setInterceptsMouseClicks (false, true);
+}
+
+void HeaderBar::resized()
+{
+    auto r = getLocalBounds().reduced (Page::margin, 0).withTrimmedTop (41).withHeight (42);
+    refresh.setBounds (r.removeFromRight (42));
+    r.removeFromRight (14);
+    search.setBounds (r.removeFromRight (juce::jlimit (210, 273, getWidth() / 4)));
+}
+
+void HeaderBar::paint (juce::Graphics& g)
+{
+    const auto line1 = RU ("Твой звук. Твоё пространство.");
+    const float room = (float) search.getX() - 26.0f - (float) Page::margin;
+    float size = 49.0f;
+    const float w = juce::GlyphArrangement::getStringWidth (AethFonts::display (size), line1);
+    size = juce::jmin (size, size * room / w);
+    g.setColour (ink);
+    g.setFont (AethFonts::display (size));
+    g.drawText (line1, juce::Rectangle<float> ((float) Page::margin, 28.0f, room + 10.0f, 50.0f), juce::Justification::centredLeft, false);
+    g.setColour (text2);
+    g.setFont (AethFonts::body (19.0f));
+    g.drawText (RU ("Плагины готовы, когда готов ты."), juce::Rectangle<float> ((float) Page::margin + 1.0f, 78.0f, room, 26.0f),
+                juce::Justification::centredLeft, true);
+}
+
+//==============================================================================
+StatusBar::StatusBar() : Animated (static_cast<juce::Component&> (*this))
+{
+    link.setLabel (RU ("Открыть загрузки"), {}, false);
+    link.setFontSize (16.0f);
+    action.setFontSize (16.0f);
+    change.snap (1.0f);
+    addAndMakeVisible (text);
+    addAndMakeVisible (link);
+    addChildComponent (action);
+}
+
+void StatusBar::set (Icon i, const juce::String& s, bool roll)
+{
+    if (i != icon) { icon = i; change.value = change.velocity = 0.0f; change.target = 1.0f; }
+    text.setText (s, roll);
+    const float w = juce::jmin ((float) getWidth() - 480.0f, juce::GlyphArrangement::getStringWidth (AethFonts::body (16.0f, 600), s) + 6.0f);
+    textWidth.target = w;
+    if (! isShowing()) { textWidth.snap (w); change.snap (1.0f); }
+    resized();
+    kick();
+}
+
+void StatusBar::setAction (const juce::String& label, const juce::String& icn)
+{
+    if (label.isEmpty()) { actionMover.leave ({ 0.0f, 10.0f }); return; }
+    action.setLabel (label, icn, action.isVisible());
+    resized();
+    if (! action.isVisible() || actionMover.isLeaving()) actionMover.enter ({ 0.0f, 12.0f });
+}
+
+bool StatusBar::animate (double dt)
+{
+    bool b = change.tick (dt);
+    const float w = textWidth.value;
+    b = textWidth.tick (dt) || b;
+    if (w != textWidth.value) { resized(); repaint(); }
+    if (icon == Icon::busy) { spin += dt; b = ! instantMode; }
+    repaint (0, 0, Page::margin + 50, getHeight());
+    return b;
+}
+
+void StatusBar::resized()
+{
+    const int x = Page::margin + 50, w = juce::roundToInt (textWidth.value);
+    text.setBounds (x, 1, juce::jmax (10, juce::roundToInt (textWidth.target)), getHeight() - 1);
+    link.setBounds (x + w + 48, 14, link.idealWidth(), 38);
+    const int aw = action.idealWidth();
+    action.setBounds (getWidth() - Page::margin - aw, 12, aw, 42);
+}
+
+void StatusBar::paint (juce::Graphics& g)
+{
+    hairline (g, (float) Page::margin, 0.0f, (float) getWidth() - (float) Page::margin * 2.0f);
+    g.setColour (juce::Colour (0xffa9aeab));
+    g.fillRect ((float) link.getX() - 24.0f, 19.0f, 1.0f, 28.0f);
+    const float v = Ease::clamp01 (change.value), s = 27.0f * (0.6f + 0.4f * v);
+    const juce::Point<float> c ((float) Page::margin + 26.0f, 33.0f);
+    if (icon == Icon::busy) drawSpinner (g, c, 10.5f, spin, ink.withAlpha (v));
+    else drawAethIcon (g, icon == Icon::ok ? "ok" : "alert", juce::Rectangle<float> (s, s).withCentre (c), (icon == Icon::ok ? ink : danger).withAlpha (v));
+}
+
+//==============================================================================
+MainComponent::MainComponent (bool forSnapshot) : snapshotMode (forSnapshot)
 {
     Animated::instantMode = forSnapshot;
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
     setLookAndFeel (&lnf);
     setOpaque (true);
 
-    navPlugins.setButtonText (RU ("Плагины"));
-    navUpdates.setButtonText (RU ("Обновления"));
-    navDownloads.setButtonText (RU ("Загрузки"));
-    navSettings.setButtonText (RU ("Настройки"));
-    for (auto* b : { &navPlugins, &navUpdates, &navDownloads, &navSettings })
+    for (auto id : { PageId::library, PageId::discover, PageId::downloads, PageId::settings })
+        addChildComponent (pageFor (id));
+    for (auto* c : std::initializer_list<juce::Component*> { &header, &statusBar, &side })
+        addAndMakeVisible (c);
+    library.setVisible (true);
+
+    header.search.onChange = [this] { if (page != PageId::library) showPage (PageId::library); library.refresh(); };
+    header.refresh.onClick = [this] { catalogService.refresh(); };
+    statusBar.link.onClick = [this] { showPage (PageId::downloads); };
+    statusBar.action.onClick = [this]
     {
-        b->setFontSize (14.5f);
-        addAndMakeVisible (b);
-    }
-    navPlugins.onClick = [this] { showPage (Page::plugins); };
-    navUpdates.onClick = [this] { showPage (Page::updates); };
-    navDownloads.onClick = [this] { showPage (Page::downloads); };
-    navSettings.onClick = [this] { showPage (Page::settings); };
-
-    search.setTextToShowWhenEmpty (RU ("Поиск плагинов"), text3);
-    search.setFont (AethFonts::body (14.5f, 500));
-    search.setIndents (44, 13);
-    search.setColour (juce::TextEditor::textColourId, text);
-    search.onTextChange = [this]
-    {
-        if (page != Page::plugins && page != Page::updates) showPage (Page::plugins);
-        pluginsPage.rebuild();
-        updatesPage.rebuild();
-    };
-    search.onEscapeKey = [this] { search.clear(); search.giveAwayKeyboardFocus(); };
-    addAndMakeVisible (search);
-
-    launcherUpdateButton.setButtonText (RU ("Обновить Aeth"));
-    launcherUpdateButton.onClick = [this] { startLauncherUpdate(); };
-    addChildComponent (launcherUpdateButton);
-
-    updateAllButton.setButtonText (RU ("Обновить всё"));
-    updateAllButton.onClick = [this] { updateAll(); };
-    addChildComponent (updateAllButton);
-
-    installAllButton.setButtonText (RU ("Установить всё"));
-    installAllButton.onClick = [this]
-    {
+        if (countUpdates() > 0) { updateAll(); return; }
         for (auto& p : listPlugins())
             if (installer.getState (p) == Installer::State::notInstalled)
                 downloads.install (p, false);
     };
-    addChildComponent (installAllButton);
-
-    addChildComponent (pluginsPage);
-    addChildComponent (updatesPage);
-    addChildComponent (downloadsPage);
-    addChildComponent (settingsPage);
 
     downloads.onLauncherReady = [this] (const juce::File& f)
     {
-        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::NoIcon, RU ("Новая версия Aeth готова"),
-            RU ("Она скачана и проверена. Aeth закроется, и откроется установщик."),
-            RU ("Установить"), RU ("Позже"), nullptr,
-            juce::ModalCallbackFunction::create ([f] (int result)
-            {
-                if (result != 1) { f.revealToUser(); return; }
-               #if JUCE_WINDOWS
-                f.startAsProcess ("/SILENT /SP- /CLOSEAPPLICATIONS");
-               #else
-                f.startAsProcess();
-               #endif
-                juce::JUCEApplication::getInstance()->systemRequestedQuit();
-            }));
+        Sheet::show (*this, RU ("Новая версия готова"), RU ("Она скачана и проверена. Aeth закроется, и откроется установщик."),
+                     RU ("Установить"), RU ("Позже"), [f] (bool ok)
+                     {
+                         if (! ok) { f.revealToUser(); return; }
+                        #if JUCE_WINDOWS
+                         f.startAsProcess ("/SILENT /SP- /CLOSEAPPLICATIONS");
+                        #else
+                         f.startAsProcess();
+                        #endif
+                         juce::JUCEApplication::getInstance()->systemRequestedQuit();
+                     });
     };
 
     catalogService.addChangeListener (this);
     downloads.addChangeListener (this);
+    if (snapshotMode) catalogService.refreshNow();
     catalog = catalogService.getCatalog();
     lastSequence = catalog.sequence;
 
-    if (snapshotMode)
-    {
-        catalogService.refreshNow();
-        catalog = catalogService.getCatalog();
-        lastSequence = catalog.sequence;
-    }
-
-    uiIn.snap (1.0f);
-    pageIn.snap (1.0f);
-    setSize (1180, 780);
-    pluginsPage.rebuild();
-    updatesPage.rebuild();
-    showPage (Page::plugins);
+    setSize (1236, 720);
+    library.rebuild();
+    discover.rebuild();
+    downloadsPage.rebuild();
+    settingsPage.refresh();
+    updateChrome (false);
 
     if (! snapshotMode)
     {
@@ -939,6 +1173,7 @@ std::unique_ptr<juce::PropertiesFile> MainComponent::makeSettings()
 MainComponent::~MainComponent()
 {
     *alive = false;
+    stopTimer();
     splash = nullptr;
     imagePool.removeAllJobs (true, 5000);
     catalogService.removeChangeListener (this);
@@ -947,19 +1182,53 @@ MainComponent::~MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
 }
 
+// Draws the pages once, out of sight: every picture they need is ready before anything moves.
+void MainComponent::prewarm()
+{
+    float scale = 1.0f;
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
+        scale = (float) d->scale;
+    for (auto* p : std::initializer_list<juce::Component*> { &library, &discover })
+        p->createComponentSnapshot (p->getLocalBounds(), true, scale);
+}
+
 void MainComponent::playSplash()
 {
-    if (snapshotMode || ! settings->getBoolValue ("splash", true))
-        return;
+    if (snapshotMode) return;
+    prewarm();
+    if (! settings->getBoolValue ("splash", true)) return;
+
+    for (auto* c : std::initializer_list<juce::Component*> { &side, &header, &statusBar, &library })
+        c->setVisible (false);
+    side.logo.setVisible (false);
+
     splash = std::make_unique<SplashComponent>();
     addAndMakeVisible (*splash);
     splash->setBounds (getLocalBounds());
-    uiIn.snap (0.0f);
-    animate (0.0);
-    splash->onExitStarted = [this] { uiIn.target = 1.0f; pluginsPage.playEntrance(); kick(); };
-    splash->onFinished = [this] { splash = nullptr; };
+    splash->landing = { 40.0f, 57.0f };
+    splash->onHold = [this] { if (std::exchange (catalogPending, false)) { catalogChanged(); prewarm(); } };
+    splash->onExitStarted = [this]
+    {
+        sideMover.enter ({ (float) -SideBar::width, 0.0f }, 0.08, false);
+        headerMover.enter ({ 0.0f, -26.0f }, 0.42);
+        library.setVisible (true);
+        library.playEntrance();
+        statusMover.enter ({ 0.0f, 26.0f }, 0.55);
+        splash->toFront (false);
+    };
+    splash->onFinished = [this]
+    {
+        side.logo.setVisible (true);
+        splash = nullptr;
+        if (std::exchange (catalogPending, false)) catalogChanged();
+    };
     splash->start();
     splash->grabKeyboardFocus();
+}
+
+void MainComponent::showMessage (const juce::String& title, const juce::String& text)
+{
+    Sheet::show (*this, title, text, RU ("Понятно"));
 }
 
 std::vector<AethPlugin> MainComponent::listPlugins() const
@@ -973,7 +1242,7 @@ std::vector<AethPlugin> MainComponent::listPlugins() const
             p.id = id;
             p.name = id.substring (0, 1).toUpperCase() + id.substring (1);
             p.version = installer.getInstalledVersion (id);
-            p.tagline = p.description = RU ("Больше не входит в каталог Aeth. Его можно удалить.");
+            p.tagline = p.description = RU ("Больше не входит в каталог.");
             list.push_back (p);
         }
     return list;
@@ -1010,18 +1279,19 @@ void MainComponent::startLauncherUpdate()
 {
     if (launcherUpdateAvailable())
         downloads.updateLauncher (catalog);
-    showPage (Page::downloads);
+    showPage (PageId::downloads);
 }
 
-void MainComponent::requestImage (PluginCard& card)
+// Artwork from the catalog, for plug-ins this version of Aeth has no built-in cover for.
+void MainComponent::requestImage (PluginTile& tile)
 {
-    const auto art = card.plugin.art;
-    if (! art.isValid())
+    const auto art = tile.plugin.art;
+    if (! art.isValid() || AethLogos::has (tile.plugin.id))
         return;
     auto it = imageCache.find (art.sha256);
     if (it != imageCache.end())
     {
-        card.setImage (it->second);
+        tile.setImage (it->second);
         return;
     }
 
@@ -1034,11 +1304,11 @@ void MainComponent::requestImage (PluginCard& card)
     if (snapshotMode)
     {
         auto img = load();
-        if (img.isValid()) { imageCache[art.sha256] = img; card.setImage (img); }
+        if (img.isValid()) { imageCache[art.sha256] = img; tile.setImage (img); }
         return;
     }
 
-    imagePool.addJob ([this, load, art, safe = juce::Component::SafePointer<PluginCard> (&card), flag = alive]
+    imagePool.addJob ([this, load, art, safe = juce::Component::SafePointer<PluginTile> (&tile), flag = alive]
     {
         auto img = load();
         if (! img.isValid()) return;
@@ -1055,33 +1325,30 @@ void MainComponent::requestImage (PluginCard& card)
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 {
     if (source == &catalogService)
-        catalogChanged();
-    else
     {
-        // a job progressed or finished
-        pluginsPage.refreshCards();
-        updatesPage.refreshCards();
-        downloadsPage.refresh();
-
-        const int active = downloads.getNumActive();
-        if (active != lastActive)
-        {
-            lastActive = active;
-            pluginsPage.rebuild();
-            updatesPage.rebuild();
-        }
-        updateChrome();
+        if (splash != nullptr) catalogPending = true;      // never rebuild pages in the middle of the splash
+        else catalogChanged();
+        return;
     }
+    library.refresh();
+    discover.refresh();
+    downloadsPage.refresh();
+    const int active = downloads.getNumActive();
+    if (active != lastActive && active > 0) startTimerHz (20);
+    if (active == 0) startTimerHz (4);
+    updateChrome (active != lastActive);
+    lastActive = active;
 }
 
 void MainComponent::catalogChanged()
 {
-    catalog = catalogService.getCatalog();
-    const bool newCatalog = catalog.sequence != lastSequence;
+    const auto fresh = catalogService.getCatalog();
+    const bool newCatalog = fresh.sequence != lastSequence;
+    catalog = fresh;
     lastSequence = catalog.sequence;
 
-    pluginsPage.rebuild();
-    updatesPage.rebuild();
+    if (newCatalog) { library.rebuild(); discover.rebuild(); }
+    else library.refresh();
     settingsPage.refresh();
     updateChrome();
 
@@ -1092,274 +1359,117 @@ void MainComponent::catalogChanged()
 
 void MainComponent::timerCallback()
 {
-    if (downloads.getNumActive() > 0)
-    {
-        pluginsPage.refreshCards();
-        updatesPage.refreshCards();
-        downloadsPage.refresh();
-        repaint (footer);
-    }
-    if (catalogService.getStatus() == CatalogService::Status::checking)
-        kick();
+    if (downloads.getNumActive() == 0) return;
+    library.tickJobs();
+    if (discover.isVisible()) discover.tickJobs();
+    if (downloadsPage.isVisible()) downloadsPage.tickJobs();
+    updateChrome (false);
 }
 
-juce::Component* MainComponent::pageComponent (Page p)
+Page& MainComponent::pageFor (PageId p)
 {
     switch (p)
     {
-        case Page::plugins:   return &pluginsPage;
-        case Page::updates:   return &updatesPage;
-        case Page::downloads: return &downloadsPage;
-        case Page::settings:  return &settingsPage;
+        case PageId::discover:  return discover;
+        case PageId::downloads: return downloadsPage;
+        case PageId::settings:  return settingsPage;
+        case PageId::library:   break;
     }
-    return &pluginsPage;
+    return library;
 }
 
-bool MainComponent::animate (double dt)
+void MainComponent::showPage (PageId p)
 {
-    const bool a = pageIn.tick (dt, 11.0f), b = uiIn.tick (dt, 6.5f);
-    spin.value += (float) dt;
-
-    auto* pc = pageComponent (page);
-    const float alpha = pageIn.value * uiIn.value;
-    pc->setAlpha (alpha);
-    const float dy = (1.0f - pageIn.value) * 12.0f + (1.0f - uiIn.value) * 18.0f;
-    pc->setTransform (dy < 0.05f ? juce::AffineTransform() : juce::AffineTransform::translation (0.0f, dy));
-    for (auto* c : std::initializer_list<juce::Component*> { &navPlugins, &navUpdates, &navDownloads, &navSettings, &search,
-                                                              &updateAllButton, &installAllButton, &launcherUpdateButton })
-        c->setAlpha (uiIn.value);
-
-    const bool busy = downloads.getNumActive() > 0 || catalogService.getStatus() == CatalogService::Status::checking;
-    if (a || b) repaint();
-    else if (busy) repaint (footer.expanded (4));
-    return a || b || busy;
-}
-
-void MainComponent::showPage (Page p)
-{
-    const bool changed = p != page;
+    if (p == page) return;
+    const float dir = (int) p > (int) page ? 1.0f : -1.0f;
+    auto& from = pageFor (page);
+    auto& to = pageFor (p);
     page = p;
-    for (auto pg : { Page::plugins, Page::updates, Page::downloads, Page::settings })
-        pageComponent (pg)->setVisible (pg == p);
-    navPlugins.setToggleState (p == Page::plugins, juce::dontSendNotification);
-    navUpdates.setToggleState (p == Page::updates, juce::dontSendNotification);
-    navDownloads.setToggleState (p == Page::downloads, juce::dontSendNotification);
-    navSettings.setToggleState (p == Page::settings, juce::dontSendNotification);
-    search.setVisible (p == Page::plugins || p == Page::updates);
-
-    if (changed && ! snapshotMode)
+    side.menu.setSelected ((int) p);
+    if (snapshotMode)
     {
-        pageIn.snap (0.0f);
-        pageIn.target = 1.0f;
-        if (p == Page::plugins) pluginsPage.playEntrance();
-        if (p == Page::updates) updatesPage.playEntrance();
+        from.setVisible (false);
+        to.setVisible (true);
+        return;
     }
-    kick();
-    updateChrome();
-    resized();
-    repaint();
+    from.mover.leave ({ 0.0f, -22.0f * dir });
+    to.mover.enter ({ 0.0f, 40.0f * dir }, 0.03);
+    to.toFront (false);
+    side.toFront (false);
 }
 
-juce::String MainComponent::footerText() const
+// Sidebar badges, status line and the button next to it.
+void MainComponent::updateChrome (bool roll)
 {
-    for (auto& j : downloads.getJobs())
-        if (j->isActive())
-            return (j->kind == AethJob::Kind::uninstall ? RU ("Удаляю ") : RU ("Устанавливаю ")) + j->title
-                   + (j->phase.load() == AethJob::Phase::downloading ? dot + juce::String (juce::roundToInt (j->progress.load() * 100.0f)) + "%" : juce::String ("..."));
-
-    switch (catalogService.getStatus())
-    {
-        case CatalogService::Status::idle:
-        case CatalogService::Status::checking:      return RU ("Проверяю обновления...");
-        case CatalogService::Status::failed:        return RU ("Нет связи с Aeth — ") + catalogService.getLastError();
-        case CatalogService::Status::offlineCached: if (! snapshotMode) return RU ("Офлайн — показаны плагины с прошлого раза"); break;
-        case CatalogService::Status::online:        break;
-    }
-    const int n = countUpdates();
-    if (n > 0) return RU ("Доступно обновлений: ") + juce::String (n);
-    if (installer.getInstalledIds().isEmpty() && ! catalog.plugins.empty()) return RU ("Выбери плагин и нажми «Установить» — это пара секунд");
-    return RU ("Всё обновлено");
-}
-
-void MainComponent::updateChrome()
-{
-    const int n = countUpdates();
-    updateAllButton.setVisible (n > 0);
+    const int updates = countUpdates(), active = downloads.getNumActive();
     const bool anyInstalled = ! installer.getInstalledIds().isEmpty();
-    installAllButton.setVisible (! anyInstalled && ! catalog.plugins.empty() && downloads.getNumActive() == 0);
-    launcherUpdateButton.setVisible (launcherUpdateAvailable());
-    navUpdates.setBadge (n);
-    navDownloads.setBadge (downloads.getNumActive());
-    resized();
-    repaint();
+    const auto cs = catalogService.getStatus();
+    const bool checking = cs == CatalogService::Status::checking || cs == CatalogService::Status::idle;
+
+    side.menu.setBadge (0, updates);
+    side.menu.setBadge (2, active);
+    header.refresh.setBusy (checking);
+    if (launcherUpdateAvailable())
+        side.showLauncherUpdate (catalog.launcherVersion, catalog.launcherNotes, downloads.getActiveJobFor ("aeth") != nullptr);
+    else
+        side.hideLauncherUpdate();
+
+    auto icon = StatusBar::Icon::ok;
+    juce::String s = RU ("Всё обновлено");
+    if (active > 0)
+    {
+        icon = StatusBar::Icon::busy;
+        for (auto& j : downloads.getJobs())
+            if (j->isActive())
+            {
+                s = (j->kind == AethJob::Kind::uninstall ? RU ("Удаляю ") : j->kind == AethJob::Kind::update ? RU ("Обновляю ") : RU ("Устанавливаю ")) + j->title;
+                if (active > 1) s << RU (" и ещё ") << (active - 1);
+                break;
+            }
+    }
+    else if (cs == CatalogService::Status::failed)        { icon = StatusBar::Icon::alert; s = RU ("Нет связи с Aeth"); }
+    else if (checking && catalog.plugins.empty())         { icon = StatusBar::Icon::busy; s = RU ("Загружаю каталог…"); }
+    else if (updates > 0)                                 s = RU ("Доступно обновлений: ") + juce::String (updates);
+    else if (cs == CatalogService::Status::offlineCached && ! snapshotMode) { icon = StatusBar::Icon::alert; s = RU ("Офлайн: показан прошлый каталог"); }
+    else if (! anyInstalled && ! catalog.plugins.empty()) s = RU ("Плагины готовы к установке");
+    statusBar.set (icon, s, roll);
+
+    if (active > 0) statusBar.setAction ({}, {});
+    else if (updates > 0) statusBar.setAction (RU ("Обновить всё"), "refresh");
+    else if (! anyInstalled && ! catalog.plugins.empty()) statusBar.setAction (RU ("Установить всё"), "download");
+    else statusBar.setAction ({}, {});
 }
 
 //==============================================================================
 void MainComponent::paint (juce::Graphics& g)
 {
-    const float ui = uiIn.value;
+   #if AETH_DEV
+    frameStart = juce::Time::getMillisecondCounterHiRes();
+   #endif
     g.fillAll (bg);
-
-    // faint light in the room
-    {
-        const float w = (float) getWidth(), h = (float) getHeight();
-        juce::ColourGradient a (juce::Colours::white.withAlpha (0.045f * ui), w * 0.78f, -60.0f, juce::Colours::white.withAlpha (0.0f), w * 0.78f + 640.0f, -60.0f, true);
-        g.setGradientFill (a);
-        g.fillRect (getLocalBounds());
-        juce::ColourGradient b (juce::Colours::white.withAlpha (0.02f * ui), w * 0.35f, h + 80.0f, juce::Colours::white.withAlpha (0.0f), w * 0.35f + 520.0f, h + 80.0f, true);
-        g.setGradientFill (b);
-        g.fillRect (getLocalBounds());
-    }
-
-    // sidebar
-    g.setColour (AethColours::sidebar.withAlpha (0.85f));
-    g.fillRect (sidebar);
-    g.setColour (line);
-    g.fillRect (sidebar.getRight() - 1, 0, 1, getHeight());
-
-    // logo: mark | AETH | LAUNCHER
-    {
-        const auto ink = text.withMultipliedAlpha (ui);
-        drawAethMark (g, { 44.0f, 46.0f }, 14.0f, ink);
-        g.setColour (ink);
-        const auto lf = AethFonts::display (15.0f, 0.32f, 700);
-        g.setFont (lf);
-        g.drawText ("AETH", juce::Rectangle<float> (70.0f, 34.0f, 90.0f, 24.0f), juce::Justification::centredLeft, false);
-        const float wx = 70.0f + juce::GlyphArrangement::getStringWidth (lf, "AETH") + 10.0f;
-        g.setColour (lineHi.withMultipliedAlpha (ui));
-        g.fillRect (wx, 38.0f, 1.0f, 16.0f);
-        g.setColour (text3.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (9.5f, 700, 0.35f));
-        g.drawText ("LAUNCHER", juce::Rectangle<float> (wx + 10.0f, 34.0f, 100.0f, 24.0f), juce::Justification::centredLeft, false);
-    }
-
-    // sidebar foot
-    {
-        auto foot = juce::Rectangle<float> ((float) sidebar.getX() + 18.0f, (float) getHeight() - 86.0f, (float) sidebar.getWidth() - 36.0f, 62.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.03f * ui));
-        g.fillRoundedRectangle (foot, 12.0f);
-        g.setColour (line.withMultipliedAlpha (ui));
-        g.drawRoundedRectangle (foot.reduced (0.5f), 12.0f, 1.0f);
-        const bool failed = catalogService.getStatus() == CatalogService::Status::failed && ! catalogService.hasCatalog();
-        drawAethIcon (g, failed ? "close" : "shield", foot.removeFromLeft (46.0f).withSizeKeepingCentre (18.0f, 18.0f),
-                      (failed ? danger : ok).withMultipliedAlpha (ui));
-        g.setColour (text.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (13.0f, 700));
-        g.drawText (failed ? RU ("Нет связи") : RU ("Каталог проверен"), foot.removeFromTop (34.0f).withTrimmedTop (12.0f), juce::Justification::centredLeft, false);
-        g.setColour (text3.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (12.0f, 500));
-        g.drawText ("Aeth " + aethLauncherVersion(), foot.withTrimmedBottom (10.0f), juce::Justification::topLeft, false);
-    }
-
-    // header
-    {
-        const juce::String titles[] = { RU ("Плагины"), RU ("Обновления"), RU ("Загрузки"), RU ("Настройки") };
-        const juce::String subs[] = { RU ("Плагины Aeth для FL Studio и любой DAW — установка и обновления в один клик."),
-                                      RU ("Новые версии твоих плагинов. Нажми «Обновить» — остальное Aeth сделает сам."),
-                                      RU ("Всё, что Aeth скачал, проверил и установил."),
-                                      RU ("Как Aeth следит за твоими плагинами.") };
-        g.setColour (text.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (30.0f, 800, -0.01f));
-        g.drawText (titles[(int) page], header.getX(), header.getY() + 32, 520, 40, juce::Justification::centredLeft);
-        g.setColour (text2.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (14.5f, 500));
-        g.drawText (subs[(int) page], header.getX(), header.getY() + 74, header.getWidth() - (search.isVisible() ? 330 : 0), 22,
-                    juce::Justification::centredLeft);
-    }
-
-    // launcher update banner
-    if (launcherUpdateAvailable() && ! banner.isEmpty())
-    {
-        auto bb = banner.toFloat();
-        juce::ColourGradient bgGrad (juce::Colours::white.withAlpha (0.09f * ui), bb.getX(), bb.getY(), juce::Colours::white.withAlpha (0.03f * ui), bb.getRight(), bb.getY(), false);
-        g.setGradientFill (bgGrad);
-        g.fillRoundedRectangle (bb, 14.0f);
-        g.setColour (lineHi.withMultipliedAlpha (ui));
-        g.drawRoundedRectangle (bb.reduced (0.5f), 14.0f, 1.0f);
-        drawAethIcon (g, "spark", bb.removeFromLeft (52.0f).withSizeKeepingCentre (18.0f, 18.0f), text.withMultipliedAlpha (ui));
-        g.setColour (text.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (14.5f, 700));
-        g.drawText (RU ("Доступна Aeth ") + catalog.launcherVersion, bb.removeFromLeft (190.0f), juce::Justification::centredLeft, false);
-        g.setColour (text2.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (13.0f, 500));
-        g.drawText (catalog.launcherNotes, bb.withTrimmedRight (180.0f), juce::Justification::centredLeft, true);
-    }
-
-    // footer status
-    {
-        const auto status = catalogService.getStatus();
-        const bool problem = status == CatalogService::Status::failed;
-        const bool busy = downloads.getNumActive() > 0 || status == CatalogService::Status::checking;
-        const juce::Point<float> c ((float) footer.getX() + 6.0f, (float) footer.getCentreY());
-        if (busy)
-        {
-            juce::Path arc;
-            const float a0 = spin.value * 6.0f;
-            arc.addCentredArc (c.x, c.y, 6.0f, 6.0f, 0.0f, a0, a0 + 4.2f, true);
-            g.setColour (text2.withMultipliedAlpha (ui));
-            g.strokePath (arc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-        else
-        {
-            const auto col = problem ? danger : ok;
-            g.setColour (col.withAlpha (0.18f * ui));
-            g.fillEllipse (c.x - 7.0f, c.y - 7.0f, 14.0f, 14.0f);
-            g.setColour (col.withMultipliedAlpha (ui));
-            g.fillEllipse (c.x - 3.5f, c.y - 3.5f, 7.0f, 7.0f);
-        }
-        g.setColour (text2.withMultipliedAlpha (ui));
-        g.setFont (AethFonts::body (13.0f, 500));
-        g.drawText (footerText(), footer.getX() + 24, footer.getY(), footer.getWidth() - 360, footer.getHeight(), juce::Justification::centredLeft);
-    }
 }
 
+#if AETH_DEV
+// Developer builds can log how long every frame took: AETH_FRAME_LOG=<file>
 void MainComponent::paintOverChildren (juce::Graphics& g)
 {
-    if (search.isVisible() && (splash == nullptr || ! splash->isVisible()))
-        drawAethIcon (g, "search", search.getBounds().toFloat().removeFromLeft (44.0f).withSizeKeepingCentre (16.0f, 16.0f),
-                      text3.withMultipliedAlpha (uiIn.value));
+    static const auto file = juce::SystemStats::getEnvironmentVariable ("AETH_FRAME_LOG", {});
+    if (file.isEmpty()) return;
+    static juce::FileOutputStream log { juce::File (file) };
+    const auto c = g.getClipBounds();
+    log << juce::String (frameStart, 2) << " " << juce::String (juce::Time::getMillisecondCounterHiRes() - frameStart, 2) << " "
+        << c.getWidth() << "x" << c.getHeight() << "\n";
+    log.flush();
 }
+#endif
 
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
-    sidebar = r.removeFromLeft (236);
-
-    auto nav = sidebar.reduced (16, 0).withTrimmedTop (98);
-    for (auto* b : { &navPlugins, &navUpdates, &navDownloads, &navSettings })
-    {
-        b->setBounds (nav.removeFromTop (44));
-        nav.removeFromTop (4);
-    }
-
-    auto main = r.reduced (44, 0);
-    footer = main.removeFromBottom (58);
-    header = main.removeFromTop (122);
-    search.setBounds (header.getRight() - 300, header.getY() + 34, 300, 44);
-
-    if (launcherUpdateAvailable())
-    {
-        banner = main.removeFromTop (58);
-        launcherUpdateButton.setBounds (banner.getRight() - 12 - launcherUpdateButton.idealWidth(), banner.getY() + 9,
-                                        launcherUpdateButton.idealWidth(), 40);
-        main.removeFromTop (18);
-    }
-    else
-        banner = {};
-
-    content = main.withTrimmedBottom (4);
-    for (auto pg : { Page::plugins, Page::updates, Page::downloads, Page::settings })
-        pageComponent (pg)->setBounds (content);
-
-    auto f = footer;
-    if (updateAllButton.isVisible())
-    {
-        updateAllButton.setBounds (f.removeFromRight (updateAllButton.idealWidth()).withSizeKeepingCentre (updateAllButton.idealWidth(), 38));
-        f.removeFromRight (10);
-    }
-    if (installAllButton.isVisible())
-        installAllButton.setBounds (f.removeFromRight (installAllButton.idealWidth()).withSizeKeepingCentre (installAllButton.idealWidth(), 38));
-
-    if (splash != nullptr)
-        splash->setBounds (getLocalBounds());
+    side.setBounds (r.removeFromLeft (SideBar::width));
+    header.setBounds (r.removeFromTop (HeaderBar::height));
+    statusBar.setBounds (r.removeFromBottom (StatusBar::height));
+    for (auto id : { PageId::library, PageId::discover, PageId::downloads, PageId::settings })
+        pageFor (id).setBounds (r);
+    if (splash != nullptr) splash->setBounds (getLocalBounds());
 }
