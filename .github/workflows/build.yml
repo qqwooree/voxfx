@@ -3,18 +3,29 @@ name: Build and publish
 # Every push builds everything and runs the install test on macOS and Windows.
 # Publishing (new release + signed catalog in the public "aeth" repo) happens when
 #   * a push to main changes catalog/plugins.json (you bumped a version or added a plug-in), or
-#   * you run this workflow by hand with "publish" ticked.
+#     (also when an earlier run was cancelled or failed before it could publish), or
+#   * you run this workflow by hand with "publish" ticked. With "from_run" = the number of an
+#     earlier successful build nothing is built again: its files are published in about a minute.
 # It needs two repository secrets: AETH_SIGNING_KEY and AETH_PUBLISH_TOKEN (see PUBLISHING.md).
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["promo/**", "docs/**", "**.md"]   # texts and pictures don't need a build
   workflow_dispatch:
     inputs:
       publish:
         description: "Publish to the Aeth catalog"
         type: boolean
         default: false
+      from_run:
+        description: "Publish the files of this earlier run (id from its address) instead of building"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
 
 env:
   PUBLIC_REPO: qqwooree/aeth
@@ -22,6 +33,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !inputs.from_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -163,7 +175,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.from_run)) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -180,6 +192,14 @@ jobs:
           go=false
           if [ "$MANUAL" = "true" ]; then go=true; fi
           if [ "$GITHUB_EVENT_NAME" = "push" ] && git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null | grep -qx "catalog/plugins.json"; then go=true; fi
+          # a version that never reached the catalog, e.g. because the run that brought it was cancelled
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && curl -sfL "https://raw.githubusercontent.com/$PUBLIC_REPO/HEAD/catalog.json" -o live.json; then
+            python3 - <<'EOF' || go=true
+          import json, sys
+          v = lambda d: {"aeth": d["launcher"]["version"], **{p["id"]: p["version"] for p in d["plugins"]}}
+          sys.exit(v(json.load(open("live.json"))) != v(json.load(open("catalog/plugins.json"))))
+          EOF
+          fi
           if [ "$go" = "true" ] && { [ "$HAS_KEY" != "true" ] || [ "$HAS_TOKEN" != "true" ]; }; then
             echo "::warning::Not published: add the AETH_SIGNING_KEY and AETH_PUBLISH_TOKEN secrets (see PUBLISHING.md)"
             go=false
@@ -192,6 +212,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Check out the public repo
         if: steps.decide.outputs.publish == 'true'
