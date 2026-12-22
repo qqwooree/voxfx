@@ -26,6 +26,18 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# --- Opus decoder: YouTube's audio format (Intake) ---
+include(FetchContent)
+set(OPUS_DISABLE_INTRINSICS ON CACHE BOOL "" FORCE)      # one source set for arm64 + x86_64
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
+FetchContent_Declare(opus
+    URL https://github.com/xiph/opus/archive/refs/tags/v1.5.2.tar.gz
+    URL_HASH SHA256=9480e329e989f70d69886ded470c7f8cfe6c0667cc4196d4837ac9e668fb7404)
+FetchContent_MakeAvailable(opus)
+set_target_properties(opus PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 # Fonts, background and the example vocal used by both plug-ins
 juce_add_binary_data(VoxData
     HEADER_NAME VoxBinary.h
@@ -46,6 +58,11 @@ set(VOXFX_SHARED_SOURCES
     shared/VoxComponents.cpp
     shared/VoxEditorBase.cpp)
 
+set(AETH_SECURITY_SOURCES
+    aeth/Security.cpp
+    aeth/third_party/monocypher/monocypher.c
+    aeth/third_party/monocypher/monocypher-ed25519.c)
+
 # Versions live in catalog/plugins.json (the same file the online catalog is made from)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/catalog/plugins.json" AETH_CATALOG_SOURCE)
 string(JSON AETH_LAUNCHER_VERSION GET "${AETH_CATALOG_SOURCE}" launcher version)
@@ -56,6 +73,9 @@ foreach(i RANGE ${AETH_LAST_PLUGIN})
     string(JSON _version GET "${AETH_CATALOG_SOURCE}" plugins ${i} version)
     set(AETH_VERSION_${_id} ${_version})
 endforeach()
+
+set_source_files_properties(aeth/third_party/monocypher/monocypher.c aeth/third_party/monocypher/monocypher-ed25519.c
+    PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>")
 
 function(voxfx_add_plugin target product_name plugin_code)
     string(TOLOWER ${target} _id)
@@ -87,12 +107,14 @@ function(voxfx_add_plugin target product_name plugin_code)
 
     target_compile_definitions(${target} PUBLIC
         JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
+        JUCE_USE_CURL=$<IF:$<BOOL:${AETH_NEEDS_HTTPS}>,1,0>
+        JUCE_USE_MP3AUDIOFORMAT=$<IF:$<BOOL:${AETH_READS_MP3}>,1,0>
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_USE_FLAC=1)
 
     target_link_libraries(${target}
         PRIVATE
+            ${AETH_EXTRA_LIBS}
             VoxData
             juce::juce_audio_utils
             juce::juce_audio_formats
@@ -110,6 +132,28 @@ voxfx_add_plugin(Retake "Retake" Rtke
 voxfx_add_plugin(Inhale "Inhale" Inhl
     inhale/InhaleProcessor.cpp
     inhale/InhaleEditor.cpp)
+
+# Intake downloads: on Linux JUCE needs curl for https, Windows and macOS have it built in
+set(INTAKE_SOURCES
+    intake/BeatAnalysis.cpp
+    intake/BeatDownloader.cpp
+    intake/WebmOpus.cpp
+    intake/IntakeProcessor.cpp
+    intake/IntakeEditor.cpp
+    ${AETH_SECURITY_SOURCES})
+set(INTAKE_LIBS opus juce::juce_cryptography)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(CURL REQUIRED)
+    list(APPEND INTAKE_LIBS CURL::libcurl)
+    set(AETH_NEEDS_HTTPS ON)
+endif()
+set(AETH_EXTRA_LIBS ${INTAKE_LIBS})
+set(AETH_READS_MP3 ON)
+voxfx_add_plugin(Intake "Intake" Intk ${INTAKE_SOURCES})
+target_include_directories(Intake PRIVATE intake aeth/third_party/monocypher)
+unset(AETH_EXTRA_LIBS)
+unset(AETH_NEEDS_HTTPS)
+unset(AETH_READS_MP3)
 
 # --- Aeth: launcher that installs / updates the plug-ins from the signed online catalog ---
 option(AETH_DEV "Developer build of Aeth: allows a local test catalog via AETH_CATALOG_URL" OFF)
@@ -157,8 +201,6 @@ target_sources(Aeth PRIVATE
     aeth/WindowChrome.$<IF:$<PLATFORM_ID:Darwin>,mm,cpp>
     aeth/third_party/monocypher/monocypher.c
     aeth/third_party/monocypher/monocypher-ed25519.c)
-set_source_files_properties(aeth/third_party/monocypher/monocypher.c aeth/third_party/monocypher/monocypher-ed25519.c
-    PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>")
 target_include_directories(Aeth PRIVATE aeth aeth/third_party/monocypher)
 target_compile_definitions(Aeth PRIVATE
     JUCE_WEB_BROWSER=0
@@ -196,5 +238,22 @@ if(VOXFX_BUILD_TESTS)
     endif()
     target_compile_definitions(VoxFXTest PRIVATE VOXFX_TESTS=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_FLAC=1)
     target_link_libraries(VoxFXTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+        PUBLIC juce::juce_recommended_config_flags)
+
+    # beat analysis on the command line, see tests/beat_check.py
+    juce_add_console_app(BeatCli PRODUCT_NAME "BeatCli")
+    target_sources(BeatCli PRIVATE tests/BeatCli.cpp intake/BeatAnalysis.cpp)
+    target_include_directories(BeatCli PRIVATE intake)
+    target_compile_definitions(BeatCli PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(BeatCli PRIVATE juce::juce_audio_formats juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+
+    juce_add_console_app(IntakeTest PRODUCT_NAME "IntakeTest")
+    target_sources(IntakeTest PRIVATE tests/IntakeTest.cpp ${INTAKE_SOURCES} ${VOXFX_SHARED_SOURCES})
+    target_include_directories(IntakeTest PRIVATE intake shared aeth aeth/third_party/monocypher)
+    if(MSVC)
+        target_compile_options(IntakeTest PRIVATE /utf-8)
+    endif()
+    target_compile_definitions(IntakeTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>)
+    target_link_libraries(IntakeTest PRIVATE ${INTAKE_LIBS} VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 endif()

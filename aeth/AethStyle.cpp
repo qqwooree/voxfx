@@ -392,6 +392,11 @@ void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<
         static const auto p = svg ("M12 3L19.5 6V11.5C19.5 16.2 16.4 19.8 12 21C7.6 19.8 4.5 16.2 4.5 11.5V6ZM8.6 12L11 14.4L15.4 9.6");
         line (p);
     }
+    else if (name == "telegram")
+    {
+        static const auto p = svg ("M20.8 4.2L2.9 11.1C2.3 11.35 2.3 12.15 2.95 12.35L7.6 13.8L9.4 19.3C9.6 19.9 10.3 20.05 10.75 19.6L13.3 17.1L17.9 20.4C18.4 20.75 19.05 20.5 19.2 19.9L21.9 5.1C22 4.45 21.4 3.95 20.8 4.2ZM7.6 13.8L17.4 7.6L10.2 14.9L9.6 19.5");
+        line (p, juce::AffineTransform::translation (0.9f * bump, -0.9f * bump));
+    }
     else if (name == "news")
     {
         static const auto p = svg ("M12 3C12.6 8.6 15.4 11.4 21 12C15.4 12.6 12.6 15.4 12 21C11.4 15.4 8.6 12.6 3 12C8.6 11.4 11.4 8.6 12 3Z");

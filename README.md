@@ -1,4 +1,4 @@
-# Aeth — Retake + Inhale
+# Aeth — Retake, Inhale, Intake
 
 ![Aeth](docs/aeth.png)
 
@@ -8,8 +8,9 @@
 |---|---|
 | **Retake** | Вокальный статтер: повторяет начало выбранного слова N раз в темп («I-I-I-I'm»), потом всё слово. Fade In, Pan, Level, эффекты Chorus / Phone / Backverb, пресеты. |
 | **Inhale** | Reverse reverb райзер: перевёрнутый реверб нарастает и заканчивается ровно на начале слова. Length в долях/тактах, Size, Tone, Width, Tremolo, Low Cut, пресеты. |
+| **Intake** | Бит по ссылке на YouTube (или файл): скачивает, находит тональность, детюн в центах, темп и первый удар, подсказывает, что выставить в автотюне, убирает детюн и отдаёт клип в плейлист. |
 
-<p><img src="docs/retake.png" width="49%"> <img src="docs/inhale.png" width="49%"></p>
+<p><img src="docs/retake.png" width="49%"> <img src="docs/inhale.png" width="49%"> <img src="docs/intake.png" width="49%"></p>
 
 **Скачать:** https://qqwooree.github.io/aeth/ (или https://github.com/qqwooree/aeth/releases/latest).
 Как выпускать обновления и добавлять плагины — в [PUBLISHING.md](PUBLISHING.md).
@@ -27,6 +28,21 @@
 
 Наведи мышку на любую кнопку или ручку — внизу появится объяснение. **?** — памятка, **EN / RU** — язык,
 ⚙ — темп, сохранение, автопроигрывание, выключение плагина. Записанный звук сохраняется вместе с проектом.
+
+## Intake: бит по ссылке
+
+1. **Бит.** Скопируй адрес видео, нажми **«Вставить ссылку»**. Или перетащи файл в окно.
+2. **Проверка.** Включи бит и понажимай отмеченные клавиши; темп проверяет метроном. Тональность и темп можно поправить.
+3. **В песню.** Впиши в автотюн Key, Scale и Detune из крупной строки, темп в проект, и тащи клип в плейлист.
+
+Как устроено: `intake/BeatDownloader` при первом запуске ставит yt-dlp и deno с их страниц релизов на GitHub
+(около 80 МБ, сверка SHA-256, папка `Aeth/tools`), раз в три дня проверяет новую версию. Звук раскодирует
+`intake/WebmOpus` (libopus), числа считает `intake/BeatAnalysis`. Готовые WAV лежат в «Музыка / Aeth Beats».
+Биты длиннее 15 минут и прямые эфиры не скачиваются. YouTube запрещает скачивание в своих правилах, а права на бит
+остаются у автора: бери только то, что он разрешает использовать.
+
+Тесты (`-DVOXFX_BUILD_TESTS=ON`): `IntakeTest units <папка с webm>`, `IntakeTest plugin <бит.wav> <папка для снимков> [адрес файла]`,
+`tests/beat_check.py` сверяет анализ с синтетическими битами.
 
 ## Aeth — лаунчер
 
@@ -48,7 +64,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
 ```bash
-cmake --build build --config Release --target Retake_All Inhale_All Aeth
+cmake --build build --config Release --target Retake_All Inhale_All Intake_All Aeth
 ```
 
 Версии плагинов и Aeth берутся из `catalog/plugins.json`. Тест рендера и снимки интерфейса:

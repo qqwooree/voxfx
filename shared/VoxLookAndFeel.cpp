@@ -382,14 +382,16 @@ void VoxLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int w, int h)
     g.drawRect (0, 0, w, h, 1);
 }
 
-void VoxLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor&)
+void VoxLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& te)
 {
+    if (te.findColour (juce::TextEditor::backgroundColourId).isTransparent()) return;      // the owner draws the box
     g.setColour (theme.panel.brighter (0.4f));
     g.fillRoundedRectangle (0.0f, 0.0f, (float) w, (float) h, 8.0f);
 }
 
 void VoxLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int w, int h, juce::TextEditor& te)
 {
+    if (te.findColour (juce::TextEditor::backgroundColourId).isTransparent()) return;
     g.setColour (te.hasKeyboardFocus (true) ? theme.ink.withAlpha (0.7f) : theme.line);
     g.drawRoundedRectangle (0.5f, 0.5f, (float) w - 1.0f, (float) h - 1.0f, 8.0f, 1.0f);
 }

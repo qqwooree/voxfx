@@ -29,6 +29,9 @@ struct AethCatalog
     juce::int64 sequence = 0;    // grows with every publish (anti-rollback)
     juce::String generated;
     juce::String launcherVersion, launcherNotes, homepage;
+    // who makes Aeth and where to follow them; the catalog can change it without a new launcher
+    juce::String author { "qqwooree" };
+    juce::URL authorUrl { "https://t.me/qqwooree" };
     std::map<juce::String, AethPackage> launcherPackages;
     std::vector<AethPlugin> plugins;
 

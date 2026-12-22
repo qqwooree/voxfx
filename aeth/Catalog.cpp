@@ -93,6 +93,10 @@ juce::Result AethCatalog::parse (const juce::String& json, AethCatalog& out)
     if (out.launcherNotes.isEmpty())
         out.launcherNotes = launcher.getProperty ("notes", {}).toString();
     out.homepage = launcher.getProperty ("homepage", {}).toString();
+    if (const auto name = launcher.getProperty ("author", {}).toString(); isSafeName (name))
+        out.author = name;
+    if (const juce::URL link (launcher.getProperty ("author_url", {}).toString()); AethSecurity::isSocialUrl (link))
+        out.authorUrl = link;
     out.launcherPackages = parsePackages (launcher.getProperty ("packages", {}));
 
     if (auto* arr = root.getProperty ("plugins", {}).getArray())

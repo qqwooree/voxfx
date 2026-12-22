@@ -44,6 +44,16 @@ bool isTrustedUrl (const juce::URL& url)
     return false;
 }
 
+bool isSocialUrl (const juce::URL& url)
+{
+    if (! url.toString (false).startsWith ("https://")) return false;
+    const auto host = url.getDomain().toLowerCase();
+    for (auto* h : { "t.me", "www.tiktok.com", "www.youtube.com", "www.instagram.com", "vk.com" })
+        if (host == h)
+            return true;
+    return false;
+}
+
 bool verifySignature (const juce::MemoryBlock& message, const juce::String& signatureBase64)
 {
     juce::MemoryOutputStream sig;

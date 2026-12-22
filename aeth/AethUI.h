@@ -204,7 +204,7 @@ private:
 
     AethSwitch autoCheck, autoUpdate, splash;
     AethButton checkNow { {}, AethButton::Style::soft, "refresh" }, openVst3 { {}, AethButton::Style::soft, "folder" },
-               openAu { {}, AethButton::Style::soft, "folder" }, openApps { {}, AethButton::Style::soft, "folder" };
+               openAu { {}, AethButton::Style::soft, "folder" }, openApps { {}, AethButton::Style::soft, "folder" }, openAuthor { {}, AethButton::Style::soft, "telegram" };
 };
 
 //==============================================================================
@@ -228,6 +228,17 @@ public:
         bool wasOver = false;
     } logo;
     PillMenu menu { 18.0f, 500, 8.0f };
+
+    // a quiet line above the settings: who makes this and where to follow them
+    struct Author : public juce::Button, private Animated
+    {
+        Author();
+        void paintButton (juce::Graphics&, bool, bool) override;
+        void buttonStateChanged() override { over.target = isOver() ? 1.0f : 0.0f; kick(); }
+        bool animate (double dt) override { const bool b = over.tick (dt); repaint(); return b; }
+        juce::String name;
+        Spring over { 14.0f };
+    } author;
 
 private:
     struct News : public juce::Component
@@ -310,6 +321,7 @@ public:
     bool launcherUpdateAvailable() const;
     void installOrUpdate (const AethPlugin&);
     void updateAll();
+    void openAuthorPage() const { catalog.authorUrl.launchInDefaultBrowser(); }
     void requestImage (PluginTile&);
     void startLauncherUpdate();
     juce::String getSearchText() const { return header.search.editor.getText().trim(); }

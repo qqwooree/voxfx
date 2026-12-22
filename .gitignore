@@ -6,3 +6,4 @@ build/
 # signing keys never go into git
 *.PRIVATE.txt
 build-*/
+__pycache__/

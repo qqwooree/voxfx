@@ -41,8 +41,13 @@ CI соберёт, проверит установку на macOS и Windows и 
    (код из 4 букв — уникальный).
 3. В `catalog/plugins.json` добавь запись: `id` = имя цели маленькими буквами (`echoes`), `name` = `Echoes`,
    `version`, `tagline`, `tagline_ru`, `description`, `released` (дата — 45 дней висит бейдж NEW), `formats`.
-4. Картинка карточки: `catalog/thumbs/echoes.jpg` (≈816×492).
+4. Картинки карточки: `catalog/thumbs/echoes.jpg` (816×500) и `catalog/art/echoes.jpg` (1200×735), пример: `tools/make_card.js`.
 5. Push в `main` — плагин появится во вкладке Discover у всех.
+
+## Имя автора и ссылка в лаунчере
+
+В `catalog/plugins.json`, раздел `launcher`: `author` и `author_url`. Меняются у всех со следующей публикацией каталога,
+новый Aeth для этого не нужен (начиная с 1.4). Разрешены только t.me, TikTok, YouTube, Instagram и VK по https.
 
 ## Обновить сам Aeth
 

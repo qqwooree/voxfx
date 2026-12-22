@@ -14,6 +14,7 @@
 namespace AethSecurity
 {
     bool isTrustedUrl (const juce::URL&);
+    bool isSocialUrl (const juce::URL&);        // pages of the author: only opened in the browser, never downloaded from
     bool verifySignature (const juce::MemoryBlock& message, const juce::String& signatureBase64);
 
     juce::String sha256 (const juce::MemoryBlock&);

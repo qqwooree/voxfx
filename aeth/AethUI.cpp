@@ -831,6 +831,8 @@ SettingsPage::SettingsPage (MainComponent& o) : Page (o, RU ("Настройки
 
     checkNow.setLabel (RU ("Проверить"), "refresh", false);
     checkNow.onClick = [this] { owner.catalogService.refresh(); };
+    openAuthor.setLabel ("Telegram", "telegram", false);
+    openAuthor.onClick = [this] { owner.openAuthorPage(); };
     for (auto* b : { &openVst3, &openAu, &openApps })
         b->setLabel (RU ("Открыть"), "folder", false);
     openVst3.onClick = [] { auto f = Installer::getVst3Folder(); f.createDirectory(); f.startAsProcess(); };
@@ -854,6 +856,7 @@ void SettingsPage::refresh()
         { RU ("Ставить обновления сами"), RU ("Новые версии скачиваются и устанавливаются в фоне"), &autoUpdate, 50 },
         { RU ("Заставка при запуске"), RU ("Анимация знака при открытии Aeth"), &splash, 50 },
         { RU ("О программе"), about, &checkNow, checkNow.idealWidth() },
+        { RU ("Автор: ") + owner.catalog.author, RU ("Новые плагины и примеры, как их использовать"), &openAuthor, openAuthor.idealWidth() },
         { RU ("Папка VST3"), Installer::getVst3Folder().getFullPathName(), &openVst3, openVst3.idealWidth() },
        #if JUCE_MAC
         { RU ("Папка Audio Unit"), Installer::getAuFolder().getFullPathName(), &openAu, openAu.idealWidth() },
@@ -961,6 +964,29 @@ void SideBar::News::paint (juce::Graphics& g)
     g.drawFittedText (notes, r.withTrimmedBottom (46.0f).toNearestInt(), juce::Justification::topLeft, 3, 1.0f);
 }
 
+SideBar::Author::Author() : juce::Button ("author"), Animated (static_cast<juce::Component&> (*this))
+{
+    setTooltip (RU ("Telegram-канал: новые плагины и примеры"));
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setMouseClickGrabsKeyboardFocus (false);
+}
+
+void SideBar::Author::paintButton (juce::Graphics& g, bool, bool)
+{
+    const float o = Ease::clamp01 (over.value);
+    auto r = getLocalBounds().toFloat();
+    g.setColour (juce::Colours::white.withAlpha (0.30f * o));
+    g.fillRoundedRectangle (r, 8.0f);
+    drawAethIcon (g, "telegram", r.removeFromLeft (56.0f).withSizeKeepingCentre (20.0f, 20.0f), text2.interpolatedWith (ink, o), o);
+    r = r.withTrimmedLeft (4.0f).withSizeKeepingCentre (r.getWidth() - 4.0f, 38.0f);
+    g.setColour (text2);
+    g.setFont (AethFonts::body (13.0f));
+    g.drawText (RU ("Плагины делает"), r.removeFromTop (17.0f), juce::Justification::centredLeft, false);
+    g.setColour (text2.interpolatedWith (ink, 0.35f + 0.65f * o));
+    g.setFont (AethFonts::body (15.5f, 600));
+    g.drawText (name, r, juce::Justification::centredLeft, true);
+}
+
 SideBar::SideBar (MainComponent& m)
 {
     menu.addItem (RU ("Библиотека"), "library");
@@ -971,6 +997,8 @@ SideBar::SideBar (MainComponent& m)
     menu.onSelect = [&m] (int i) { m.showPage ((MainComponent::PageId) i); };
     logo.onClick = [&m] { m.showPage (MainComponent::PageId::library); };
     news.button.onClick = [&m] { m.startLauncherUpdate(); };
+    author.onClick = [&m] { m.openAuthorPage(); };
+    addAndMakeVisible (author);
     addAndMakeVisible (menu);
     addAndMakeVisible (logo);
     addChildComponent (news);
@@ -997,7 +1025,8 @@ void SideBar::resized()
     for (int i = 0; i < 3; ++i)
         menu.setItemBounds (i, { 13, 126 + i * 55, width - 25, 48 });
     menu.setItemBounds (3, { 13, getHeight() - 65, width - 25, 48 });
-    news.setBounds (13, getHeight() - 65 - 14 - 156, width - 25, 156);
+    author.setBounds (13, getHeight() - 65 - 6 - 50, width - 25, 50);
+    news.setBounds (13, author.getY() - 12 - 156, width - 25, 156);
 }
 
 void SideBar::paint (juce::Graphics& g)
@@ -1406,6 +1435,7 @@ void MainComponent::updateChrome (bool roll)
     const auto cs = catalogService.getStatus();
     const bool checking = cs == CatalogService::Status::checking || cs == CatalogService::Status::idle;
 
+    if (side.author.name != catalog.author) { side.author.name = catalog.author; side.author.repaint(); }
     side.menu.setBadge (0, updates);
     side.menu.setBadge (2, active);
     header.refresh.setBusy (checking);

@@ -1,11 +1,32 @@
 {
   "launcher": {
-    "version": "1.3.1",
-    "notes": "New light design, living plug-in cards and smooth motion everywhere.",
+    "version": "1.4.0",
+    "notes": "The new Intake plug-in, and a way to follow the author on Telegram.",
     "homepage": "https://qqwooree.github.io/aeth/",
-    "notes_ru": "Новый светлый дизайн, живые карточки плагинов и плавная анимация."
+    "notes_ru": "Новый плагин Intake. А ещё автор теперь на связи в Telegram.",
+    "author": "qqwooree",
+    "author_url": "https://t.me/qqwooree"
   },
   "plugins": [
+    {
+      "id": "intake",
+      "name": "Intake",
+      "version": "1.0.0",
+      "category": "Beats",
+      "released": "2026-12-22",
+      "tagline": "A beat by link, with its key, detune and tempo.",
+      "tagline_ru": "Бит по ссылке, сразу в тон.",
+      "description": "Paste a YouTube link and Intake downloads the beat, finds its key, detune in cents and tempo, and tells you what to set in your autotune. Check it by ear, remove the detune in one click and drag the beat into your playlist. Files from your computer work too.",
+      "changelog": "First version.",
+      "formats": [
+        "VST3",
+        "AU",
+        "App"
+      ],
+      "category_ru": "Инструмент для битов",
+      "description_ru": "Вставь ссылку на YouTube: Intake скачает бит, найдёт тональность, детюн в центах и темп и подскажет, что выставить в автотюне. Проверь на слух, убери детюн одним кликом и тащи бит в плейлист. Файлы с компьютера тоже подходят.",
+      "changelog_ru": "Первая версия."
+    },
     {
       "id": "retake",
       "name": "Retake",
