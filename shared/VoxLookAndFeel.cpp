@@ -1,4 +1,5 @@
 #include "VoxLookAndFeel.h"
+#include "VoxBinary.h"
 
 VoxLookAndFeel::VoxLookAndFeel (const VoxTheme& t) : theme (t)
 {
@@ -31,12 +32,33 @@ VoxLookAndFeel::VoxLookAndFeel (const VoxTheme& t) : theme (t)
     setColour (juce::ScrollBar::thumbColourId, t.inkSoft.withAlpha (0.4f));
 }
 
-juce::Font VoxLookAndFeel::font (float height, bool bold, float kerning)
+static juce::Typeface::Ptr typeface (int which)   // 0 Inter 500, 1 Inter 600, 2 Inter Tight 800
 {
-    juce::Font f (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
-    if (std::abs (kerning) > 1.0e-6f)
-        f.setExtraKerningFactor (kerning);
-    return f;
+    static const juce::Typeface::Ptr faces[] =
+    {
+        juce::Typeface::createSystemTypefaceFor (VoxBinary::Inter500_ttf, (size_t) VoxBinary::Inter500_ttfSize),
+        juce::Typeface::createSystemTypefaceFor (VoxBinary::Inter600_ttf, (size_t) VoxBinary::Inter600_ttfSize),
+        juce::Typeface::createSystemTypefaceFor (VoxBinary::InterTight800_ttf, (size_t) VoxBinary::InterTight800_ttfSize)
+    };
+    return faces[which];
+}
+
+static juce::Font makeFont (int which, float height, float kerning)
+{
+    if (auto tf = typeface (which))
+        return juce::Font (juce::FontOptions (tf).withHeight (height).withKerningFactor (kerning));
+    return juce::Font (juce::FontOptions (height, which > 0 ? juce::Font::bold : juce::Font::plain));
+}
+
+juce::Font VoxLookAndFeel::font (float height, bool bold, float kerning) { return makeFont (bold ? 1 : 0, height, kerning); }
+juce::Font VoxLookAndFeel::display (float height) { return makeFont (2, height, -0.004f); }
+
+juce::Typeface::Ptr VoxLookAndFeel::getTypefaceForFont (const juce::Font& f)
+{
+    if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+        if (auto tf = typeface (f.isBold() ? 1 : 0))
+            return tf;
+    return LookAndFeel_V4::getTypefaceForFont (f);
 }
 
 juce::Font VoxLookAndFeel::mono (float height)
@@ -186,7 +208,7 @@ void VoxLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, i
     }
     else
     {
-        juce::ColourGradient grad (juce::Colour (0xfffdfcfa), c.x - R * 0.3f, c.y - R, juce::Colour (0xffe4ded4), c.x + R * 0.3f, c.y + R, false);
+        juce::ColourGradient grad (juce::Colour (0xffffffff), c.x - R * 0.3f, c.y - R, juce::Colour (0xffdadddc), c.x + R * 0.3f, c.y + R, false);
         g.setGradientFill (grad);
     }
     g.fillPath (body);
@@ -308,7 +330,7 @@ void VoxLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b,
     auto pill = juce::Rectangle<float> (w, h).withCentre (r.getCentre());
     const bool on = b.getToggleState();
 
-    g.setColour (on ? theme.ink : juce::Colour (0xffd8d3cb));
+    g.setColour (on ? theme.ink : juce::Colour (0xffc6cac8));
     g.fillRoundedRectangle (pill, h * 0.5f);
     if (highlighted && ! on)
     {

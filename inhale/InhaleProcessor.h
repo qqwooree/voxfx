@@ -11,6 +11,7 @@ public:
     InhaleProcessor();
 
     juce::AudioProcessorEditor* createEditor() override;
+    bool resultContainsWord() const override { return getIncludeWordInExport(); }
 
     static const juce::StringArray sourceChoices, lengthChoices, tremRateChoices;
 

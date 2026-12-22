@@ -9,22 +9,30 @@ public:
     explicit InhaleEditor (InhaleProcessor&);
 
 protected:
-    void paintBody (juce::Graphics&) override;
-    void layoutBody (juce::Rectangle<int> area) override;
-    void updateExtra() override;
-    void addExtraMenuItems (juce::PopupMenu&) override;
-    void handleExtraMenuItem (int id) override;
+    void drawLogo (juce::Graphics&, juce::Point<float>, float, juce::Colour) override;
+    void drawStylePicture (juce::Graphics&, int, juce::Rectangle<float>, juce::Colour) override;
 
 private:
-    void setSourceMode (int index);
+    struct BreathPage : public VoxPage
+    {
+        explicit BreathPage (InhaleProcessor&);
+        void paint (juce::Graphics&) override;
+        juce::Rectangle<int> layoutGroup (int, juce::Rectangle<int>) override;
+        VoxSegments length, source;
+        VoxKnob size, tone, width, output;
+        juce::Rectangle<int> lengthCaption, sourceCaption;
+    };
+    struct ExtrasPage : public VoxPage
+    {
+        explicit ExtrasPage (InhaleProcessor&);
+        void visibilityChanged() override { withWord.setToggleState (proc.getIncludeWordInExport(), juce::dontSendNotification); }
+        void paint (juce::Graphics&) override;
+        InhaleProcessor& proc;
+        VoxSwitch pulseOn, cutOn, withWord;
+        VoxKnob pulseDepth, pulseRate, cutFreq;
+    };
 
     InhaleProcessor& rp;
-
-    juce::TextButton vocalButton { "VOCAL" }, instrumentButton { "INSTRUMENT" };
-    VoxKnob length, size, tone, width;
-    VoxSwitch tremOn, lowCut;
-    VoxKnob tremDepth, tremRate, lowCutFreq, output;
-
-    juce::Rectangle<int> sourceCaption, tremArea, lowCutArea, outputArea;
-    int dividerY = 0;
+    BreathPage breathPage;
+    ExtrasPage extrasPage;
 };

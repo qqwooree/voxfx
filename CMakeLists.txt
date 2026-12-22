@@ -26,7 +26,20 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Fonts, background and the example vocal used by both plug-ins
+juce_add_binary_data(VoxData
+    HEADER_NAME VoxBinary.h
+    NAMESPACE VoxBinary
+    SOURCES
+        shared/assets/demo_vocal.flac
+        aeth/assets/mist_a.jpg
+        aeth/assets/fonts/InterTight-800.ttf
+        aeth/assets/fonts/Inter-500.ttf
+        aeth/assets/fonts/Inter-600.ttf)
+set_target_properties(VoxData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 set(VOXFX_SHARED_SOURCES
+    shared/VoxText.cpp
     shared/VoxDSP.cpp
     shared/VoxProcessorBase.cpp
     shared/VoxLookAndFeel.cpp
@@ -67,7 +80,10 @@ function(voxfx_add_plugin target product_name plugin_code)
         COPY_PLUGIN_AFTER_BUILD ${VOXFX_COPY_PLUGINS})
 
     target_sources(${target} PRIVATE ${VOXFX_SHARED_SOURCES} ${ARGN})
-    target_include_directories(${target} PRIVATE shared)
+    target_include_directories(${target} PRIVATE shared aeth)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)
+    endif()
 
     target_compile_definitions(${target} PUBLIC
         JUCE_WEB_BROWSER=0
@@ -77,6 +93,7 @@ function(voxfx_add_plugin target product_name plugin_code)
 
     target_link_libraries(${target}
         PRIVATE
+            VoxData
             juce::juce_audio_utils
             juce::juce_audio_formats
             juce::juce_dsp
@@ -173,8 +190,11 @@ if(VOXFX_BUILD_TESTS)
     target_sources(VoxFXTest PRIVATE tests/RenderTest.cpp ${VOXFX_SHARED_SOURCES}
         retake/RetakeProcessor.cpp retake/RetakeEditor.cpp
         inhale/InhaleProcessor.cpp inhale/InhaleEditor.cpp)
-    target_include_directories(VoxFXTest PRIVATE shared retake inhale)
+    target_include_directories(VoxFXTest PRIVATE shared aeth retake inhale)
+    if(MSVC)
+        target_compile_options(VoxFXTest PRIVATE /utf-8)
+    endif()
     target_compile_definitions(VoxFXTest PRIVATE VOXFX_TESTS=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_FLAC=1)
-    target_link_libraries(VoxFXTest PRIVATE juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+    target_link_libraries(VoxFXTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 endif()

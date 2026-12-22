@@ -50,10 +50,14 @@ public:
     {
         juce::String name;
         std::vector<std::pair<juce::String, float>> values;   // parameter id -> real value
+        const char* nameRu = nullptr;                         // UTF-8, shown in the Russian interface
+        const char* hintRu = nullptr;
+        const char* hintEn = nullptr;
     };
     const std::vector<Preset>& getPresets() const { return presets; }
     void applyPreset (int index);
     int getCurrentPresetIndex() const { return currentPreset; }
+    bool isPresetModified() const;   // a knob was moved since the preset was chosen
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -67,6 +71,7 @@ public:
     double getSourceRate() const { return sourceRate; }
     void setSource (juce::AudioBuffer<float> buffer, double rate, const juce::String& description);
     bool loadFile (const juce::File& file);
+    bool loadDemo();   // the built-in example phrase
     void clearSource();
 
     juce::Range<int> getSelection() const { return selection; }
@@ -79,8 +84,18 @@ public:
     // ---- capture ----
     void startCapture();
     void stopCapture();
+    void cancelCapture();
     bool isCapturing() const { return capturing.load(); }
     double getCapturedSeconds() const;
+    float takeCapturePeak() { return capturePeak.exchange (0.0f); }   // loudest sample since the last call
+    juce::uint32 getBlockCounter() const { return blockCounter.load(); }   // stands still while the host does not run the plug-in
+    bool isHostPlaying() const { return wasHostPlaying.load(); }
+    bool hasHostTransport() const { return hostHasTransport.load(); }
+
+    // ---- guide: how far the user got, and what went wrong last ----
+    enum class Issue { none, nothingCaptured, silence, cantRead, cantWrite };
+    Issue getIssue() const { return issue; }
+    bool wordPicked = false, soundPicked = false, resultExported = false;
 
     // ---- tempo ----
     double getBpm() const;
@@ -94,8 +109,22 @@ public:
 
     // ---- render ----
     const juce::AudioBuffer<float>& getResult() const { return result; }
+    const juce::AudioBuffer<float>& getPreview() const { return preview; }   // what "listen" plays (Inhale: with the word)
+    bool isRenderPending() const { return renderPending.load(); }
     double getResultRate() const { return sourceRate; }
-    int getResultPreRoll() const { return resultPreRoll; }   // samples of the result that come BEFORE the word
+    int getResultPreRoll() const { return resultPreRoll; }   // samples of the result that come BEFORE the effect starts
+    int getWordOffset() const { return resultWordOffset; }   // where the full word starts inside the result
+    double getWordOffsetBeats() const { return resultWordOffset / juce::jmax (1.0, sourceRate) * getBpm() / 60.0; }
+    // Song position (in quarter notes) where the clip has to start so that its word lands on the original one.
+    // Known only when the vocal was captured from a playing DAW, otherwise a negative number.
+    double getClipSongPosition() const;
+    // The same as a bar number. With alignToBar the exported file begins with the missing piece of silence,
+    // so it can simply be dropped on the bar line.
+    struct ClipPlace { bool known = false; int bar = 0; double beat = 1.0; int padSamples = 0; };
+    ClipPlace getClipPlace() const;
+    bool alignToBar = true;
+    // true: the clip already contains the word, so the original one has to be muted
+    virtual bool resultContainsWord() const { return true; }
     void renderNow();
 
     // ---- playback ----
@@ -109,6 +138,7 @@ public:
     // ---- export ----
     juce::File getRendersFolder() const;
     juce::File exportResult (const juce::File& destination = {});   // returns written file (or {} on failure)
+    juce::File getLastExport() const { return lastExport; }
 
     bool getIncludeWordInExport() const { return includeWordInExport; }
     void setIncludeWordInExport (bool b) { includeWordInExport = b; requestRender(); }
@@ -121,6 +151,7 @@ public:
 protected:
     std::vector<Preset> presets;
     int currentPreset = 0;
+    int renderedWordOffset = -1;   // set by renderEffect() if the word starts later than the pre-roll
 
     // Subclass renders its effect from the selected word.
     //   word      – selected audio (stereo)
@@ -155,7 +186,10 @@ private:
     double sourceRate = 44100.0;
     juce::Range<int> selection;
     std::vector<juce::Range<int>> words;
-    int resultPreRoll = 0;
+    int resultPreRoll = 0, resultWordOffset = 0;
+    double sourcePpq = -1.0;       // song position of the first source sample
+    Issue issue = Issue::none;
+    juce::File lastExport;
     bool includeWordInExport = false;
     juce::String status;
     std::atomic<bool> renderPending { false };
@@ -165,7 +199,11 @@ private:
     std::atomic<bool> capturing { false };
     std::atomic<bool> captureShouldFinish { false };
     std::atomic<int> captureWritePos { 0 };
-    std::atomic<bool> wasHostPlaying { false };
+    std::atomic<bool> wasHostPlaying { false }, hostHasTransport { false };
+    std::atomic<float> capturePeak { 0.0f };
+    std::atomic<juce::uint32> blockCounter { 0 };
+    std::atomic<double> capturePpq { -1.0 };
+    std::atomic<bool> capturePpqValid { false };
     static constexpr double maxCaptureSeconds = 90.0;
 
     // tempo

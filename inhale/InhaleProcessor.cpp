@@ -45,17 +45,23 @@ InhaleProcessor::InhaleProcessor() : VoxProcessorBase (createLayout(), "Inhale")
     // choice parameters take the index, switches 0 / 1
     presets = {
         { "Init",           { { "length", 3 }, { "size", 0.65f }, { "tone", 0.5f }, { "width", 1.4f }, { "tremOn", 1 }, { "tremolo", 0.3f },
-                              { "tremRate", 1 }, { "lowCut", 1 }, { "lowCutFreq", 120.0f }, { "output", 0.0f } } },
+                              { "tremRate", 1 }, { "lowCut", 1 }, { "lowCutFreq", 120.0f }, { "output", 0.0f } },
+          "Базовый", "Вдох на такт с лёгкой пульсацией", "One bar with a light pulse" },
         { "Soft Rise",      { { "length", 3 }, { "size", 0.5f }, { "tone", 0.45f }, { "width", 1.2f }, { "tremOn", 0 },
-                              { "lowCut", 1 }, { "lowCutFreq", 150.0f }, { "output", 0.0f } } },
+                              { "lowCut", 1 }, { "lowCutFreq", 150.0f }, { "output", 0.0f } },
+          "Мягкий", "Тихий ровный подъём", "A quiet, even rise" },
         { "Huge Swell",     { { "length", 4 }, { "size", 0.95f }, { "tone", 0.6f }, { "width", 1.8f }, { "tremOn", 0 },
-                              { "lowCut", 1 }, { "lowCutFreq", 200.0f }, { "output", 0.0f } } },
+                              { "lowCut", 1 }, { "lowCutFreq", 200.0f }, { "output", 0.0f } },
+          "Огромный", "Большой вдох на два такта", "A huge two-bar swell" },
         { "Dark Ghost",     { { "length", 3 }, { "size", 0.8f }, { "tone", 0.15f }, { "width", 1.5f }, { "tremOn", 1 }, { "tremolo", 0.25f },
-                              { "tremRate", 1 }, { "lowCut", 1 }, { "lowCutFreq", 90.0f }, { "output", 0.0f } } },
+                              { "tremRate", 1 }, { "lowCut", 1 }, { "lowCutFreq", 90.0f }, { "output", 0.0f } },
+          "Тёмный", "Глухой и таинственный", "Dark and ghostly" },
         { "Pulse Riser",    { { "length", 3 }, { "size", 0.7f }, { "tone", 0.6f }, { "width", 1.4f }, { "tremOn", 1 }, { "tremolo", 0.7f },
-                              { "tremRate", 2 }, { "lowCut", 1 }, { "lowCutFreq", 250.0f }, { "output", 0.0f } } },
+                              { "tremRate", 2 }, { "lowCut", 1 }, { "lowCutFreq", 250.0f }, { "output", 0.0f } },
+          "Пульс", "Нарастает толчками в ритм", "Rises in pulses, in time" },
         { "Tight Pre-verb", { { "length", 1 }, { "size", 0.35f }, { "tone", 0.55f }, { "width", 1.0f }, { "tremOn", 0 },
-                              { "lowCut", 1 }, { "lowCutFreq", 300.0f }, { "output", 0.0f } } },
+                              { "lowCut", 1 }, { "lowCutFreq", 300.0f }, { "output", 0.0f } },
+          "Короткий", "Быстрый вдох на одну долю", "A quick one-beat breath" },
     };
 }
 

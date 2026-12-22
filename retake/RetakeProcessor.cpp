@@ -65,21 +65,30 @@ RetakeProcessor::RetakeProcessor() : VoxProcessorBase (createLayout(), "Retake")
         { "Init",          { { "repeats", 2 }, { "rate", 3 }, { "fadeIn", 0.35f }, { "pan", 0.0f }, { "mix", 0.85f }, { "output", 0.0f },
                              { "chorusOn", 0 }, { "chorusDepth", 0.25f }, { "chorusMix", 0.4f },
                              { "phoneOn", 0 }, { "phoneTone", 0.5f }, { "phoneMix", 1.0f },
-                             { "verbOn", 0 }, { "verbSize", 0.65f }, { "verbMix", 0.3f } } },
+                             { "verbOn", 0 }, { "verbSize", 0.65f }, { "verbMix", 0.3f } },
+          "Базовый", "4 повтора, каждый чуть громче", "4 repeats, each a bit louder" },
         { "Clean Repeat",  { { "repeats", 2 }, { "rate", 1 }, { "fadeIn", 0.0f }, { "pan", 0.0f }, { "mix", 1.0f }, { "output", 0.0f },
-                             { "chorusOn", 0 }, { "phoneOn", 0 }, { "verbOn", 0 } } },
+                             { "chorusOn", 0 }, { "phoneOn", 0 }, { "verbOn", 0 } },
+          "Чёткий", "4 ровных повтора без эффектов", "4 even repeats, no effects" },
         { "Machine Gun",   { { "repeats", 6 }, { "rate", 5 }, { "fadeIn", 0.6f }, { "pan", 0.2f }, { "mix", 0.8f }, { "output", 0.0f },
-                             { "chorusOn", 1 }, { "chorusDepth", 0.2f }, { "chorusMix", 0.3f }, { "phoneOn", 0 }, { "verbOn", 0 } } },
+                             { "chorusOn", 1 }, { "chorusDepth", 0.2f }, { "chorusMix", 0.3f }, { "phoneOn", 0 }, { "verbOn", 0 } },
+          "Пулемёт", "16 быстрых повторов подряд", "16 very fast repeats" },
         { "Phone Stutter", { { "repeats", 3 }, { "rate", 3 }, { "fadeIn", 0.3f }, { "pan", 0.0f }, { "mix", 0.9f }, { "output", 0.0f },
-                             { "chorusOn", 0 }, { "phoneOn", 1 }, { "phoneTone", 0.4f }, { "phoneMix", 1.0f }, { "verbOn", 0 } } },
+                             { "chorusOn", 0 }, { "phoneOn", 1 }, { "phoneTone", 0.4f }, { "phoneMix", 1.0f }, { "verbOn", 0 } },
+          "Телефон", "Повторы звучат как из трубки", "Repeats sound like a phone call" },
         { "Dreamy Echo",   { { "repeats", 2 }, { "rate", 2 }, { "fadeIn", 0.5f }, { "pan", 0.3f }, { "mix", 0.75f }, { "output", 0.0f },
                              { "chorusOn", 1 }, { "chorusDepth", 0.5f }, { "chorusMix", 0.5f }, { "phoneOn", 0 },
-                             { "verbOn", 1 }, { "verbSize", 0.75f }, { "verbMix", 0.45f } } },
+                             { "verbOn", 1 }, { "verbSize", 0.75f }, { "verbMix", 0.45f } },
+          "Мечтательный", "Мягкие повторы с вдохом перед ними", "Soft repeats with a breath before them" },
         { "Wide Bounce",   { { "repeats", 4 }, { "rate", 4 }, { "fadeIn", 0.2f }, { "pan", 0.8f }, { "mix", 0.85f }, { "output", 0.0f },
                              { "chorusOn", 1 }, { "chorusDepth", 0.3f }, { "chorusMix", 0.35f }, { "phoneOn", 0 },
-                             { "verbOn", 1 }, { "verbSize", 0.4f }, { "verbMix", 0.25f } } },
+                             { "verbOn", 1 }, { "verbSize", 0.4f }, { "verbMix", 0.25f } },
+          "Широкий", "Повторы прыгают влево и вправо", "Repeats jump left and right" },
     };
 }
+
+int RetakeProcessor::getRepeats() const { return repeatChoices[getChoice ("repeats")].getIntValue(); }
+int RetakeProcessor::getStepSamples() const { return VoxDSP::beatsToSamples (rateToBeats (getChoice ("rate")), getBpm(), getSourceRate()); }
 
 juce::AudioProcessorEditor* RetakeProcessor::createEditor() { return new RetakeEditor (*this); }
 
@@ -87,7 +96,7 @@ juce::AudioProcessorEditor* RetakeProcessor::createEditor() { return new RetakeE
 juce::AudioBuffer<float> RetakeProcessor::renderEffect (const juce::AudioBuffer<float>& word, double sr,
                                                          int& preRoll, juce::AudioBuffer<float>&)
 {
-    const int repeats = repeatChoices[getChoice ("repeats")].getIntValue();
+    const int repeats = getRepeats();
     const int step = VoxDSP::beatsToSamples (rateToBeats (getChoice ("rate")), getBpm(), sr);
     const int wordLen = word.getNumSamples();
     const int sliceLen = juce::jmin (step, wordLen);
@@ -171,6 +180,8 @@ juce::AudioBuffer<float> RetakeProcessor::renderEffect (const juce::AudioBuffer<
         }
         out = std::move (withVerb);
     }
+
+    renderedWordOffset = preRoll + repeats * step;
 
     // ---- output ----
     out.applyGain (juce::Decibels::decibelsToGain (getParam ("output")));

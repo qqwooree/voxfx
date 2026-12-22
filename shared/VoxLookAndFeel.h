@@ -2,7 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-// Monochrome "paper" design shared by the plug-ins and the Aeth launcher.
+// The plug-ins' light design: the same greys and fonts as the Aeth launcher.
 struct VoxTheme
 {
     juce::Colour bg;        // window background
@@ -14,18 +14,11 @@ struct VoxTheme
     juce::Colour waveBg;    // waveform display background
     juce::Colour waveFg;    // waveform colour
 
-    static VoxTheme paper()
+    static VoxTheme aeth()   // the launcher's light grey
     {
-        return { juce::Colour (0xffefeae2), juce::Colour (0xfff5f1eb), juce::Colour (0xffe6e0d7),
-                 juce::Colour (0xff1d1d1b), juce::Colour (0xff66625b), juce::Colour (0xffcdc6bb),
-                 juce::Colour (0xff262826), juce::Colour (0xffc8c6c0) };
-    }
-
-    static VoxTheme mist()   // cooler grey for the launcher
-    {
-        return { juce::Colour (0xffe9e9e8), juce::Colour (0xfff2f2f1), juce::Colour (0xffdfdfdd),
-                 juce::Colour (0xff1b1b1b), juce::Colour (0xff5f5f5d), juce::Colour (0xffc9c9c6),
-                 juce::Colour (0xff2a2a2a), juce::Colour (0xffcfcfcc) };
+        return { juce::Colour (0xffdedfdf), juce::Colour (0xfff1f2f2), juce::Colour (0xffe9eaea),
+                 juce::Colour (0xff1c1d1c), juce::Colour (0xff555857), juce::Colour (0xffc3c6c5),
+                 juce::Colour (0xff232524), juce::Colour (0xffc9cccb) };
     }
 };
 
@@ -35,7 +28,9 @@ public:
     explicit VoxLookAndFeel (const VoxTheme& t);
 
     static juce::Font font (float height, bool bold = false, float kerning = 0.0f);
+    static juce::Font display (float height);            // Inter Tight ExtraBold
     static juce::Font mono (float height);
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
     static void drawIcon (juce::Graphics&, const juce::String& name, juce::Rectangle<float> area, juce::Colour);
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,

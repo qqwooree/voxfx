@@ -9,24 +9,27 @@ public:
     explicit RetakeEditor (RetakeProcessor&);
 
 protected:
-    void paintBody (juce::Graphics&) override;
-    void layoutBody (juce::Rectangle<int> area) override;
+    void drawLogo (juce::Graphics&, juce::Point<float>, float, juce::Colour) override;
+    void drawStylePicture (juce::Graphics&, int, juce::Rectangle<float>, juce::Colour) override;
 
 private:
-    RetakeProcessor& sp;
-
-    VoxCombo repeats, rate;
-    VoxKnob fadeIn, pan, mix, output;
-
-    struct FxColumn
+    struct RepeatsPage : public VoxPage
     {
-        juce::String title;
-        std::unique_ptr<VoxSwitch> toggle;
-        std::unique_ptr<VoxKnob> a, b;
-        juce::Rectangle<int> bounds;
+        explicit RepeatsPage (RetakeProcessor&);
+        void paint (juce::Graphics&) override;
+        juce::Rectangle<int> layoutGroup (int, juce::Rectangle<int>) override;
+        VoxSegments repeats, rate;
+        VoxKnob fadeIn, pan, level, output;
+        juce::Rectangle<int> repeatsCaption, rateCaption;
     };
-    FxColumn fx[3];
+    struct EffectsPage : public VoxPage
+    {
+        explicit EffectsPage (RetakeProcessor&);
+        VoxSwitch chorusOn, phoneOn, breathOn;
+        VoxKnob chorusDepth, chorusMix, phoneTone, phoneMix, breathSize, breathMix;
+    };
 
-    juce::Rectangle<int> repeatsCaption, rateCaption, effectsCaption;
-    int dividerY = 0;
+    RetakeProcessor& sp;
+    RepeatsPage repeatsPage;
+    EffectsPage effectsPage;
 };

@@ -14,6 +14,8 @@ public:
 
     static const juce::StringArray repeatChoices;
     static const juce::StringArray rateChoices;
+    int getRepeats() const;
+    int getStepSamples() const;   // distance between two repeats
 
 protected:
     juce::AudioBuffer<float> renderEffect (const juce::AudioBuffer<float>& word, double sampleRate,

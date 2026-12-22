@@ -1,4 +1,5 @@
 #include "VoxProcessorBase.h"
+#include "VoxBinary.h"
 
 VoxProcessorBase::VoxProcessorBase (juce::AudioProcessorValueTreeState::ParameterLayout layout, const juce::String& productName)
     : AudioProcessor (BusesProperties()
@@ -47,6 +48,7 @@ bool VoxProcessorBase::isBusesLayoutSupported (const BusesLayout& layouts) const
 void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
+    ++blockCounter;
     const int numSamples = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
@@ -56,12 +58,15 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- transport / tempo ----
     bool hostPlaying = false, hasTransport = false;
+    double ppq = -1.0;
     if (auto* ph = getPlayHead())
     {
         if (auto pos = ph->getPosition())
         {
             hasTransport = true;
             hostPlaying = pos->getIsPlaying();
+            if (auto q = pos->getPpqPosition())
+                ppq = *q;
             if (auto bpm = pos->getBpm())
             {
                 hostBpm = *bpm;
@@ -75,6 +80,8 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
 
+    hostHasTransport = hasTransport;
+
     // ---- capture ----
     const bool bypassed = isBypassed();
 
@@ -86,8 +93,21 @@ void VoxProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const int pos = captureWritePos.load();
             const int room = captureBuffer.getNumSamples() - pos;
             const int n = juce::jmin (room, numSamples);
+            // remember where in the song the recording started; a loop or a jump makes that useless
+            if (pos == 0)
+            {
+                capturePpq = ppq;
+                capturePpqValid = hostPlaying && ppq >= 0.0;
+            }
+            else if (capturePpqValid.load()
+                     && std::abs (capturePpq.load() + pos / currentSampleRate * hostBpm.load() / 60.0 - ppq) > 0.1)
+            {
+                capturePpqValid = false;
+            }
+
             if (n > 0)
             {
+                capturePeak = juce::jmax (capturePeak.load(), buffer.getMagnitude (0, n));
                 captureBuffer.copyFrom (0, pos, buffer, 0, 0, n);
                 captureBuffer.copyFrom (1, pos, buffer, juce::jmin (1, numIn - 1), 0, n);
                 captureWritePos = pos + n;
@@ -152,6 +172,17 @@ void VoxProcessorBase::applyPreset (int index)
     sendChangeMessage();
 }
 
+bool VoxProcessorBase::isPresetModified() const
+{
+    if (! juce::isPositiveAndBelow (currentPreset, (int) presets.size()))
+        return true;
+    for (auto& [id, value] : presets[(size_t) currentPreset].values)
+        if (auto* p = apvts.getParameter (id))
+            if (std::abs (p->getValue() - p->convertTo0to1 (value)) > 0.004f)
+                return true;
+    return false;
+}
+
 //==============================================================================
 void VoxProcessorBase::timerCallback()
 {
@@ -182,6 +213,9 @@ void VoxProcessorBase::startCapture()
     captureWritePos = 0;
     captureShouldFinish = false;
     wasHostPlaying = false;
+    capturePeak = 0.0f;
+    capturePpqValid = false;
+    issue = Issue::none;
     capturing = true;
     setStatus ("Capturing... press play in your DAW (stops automatically when the DAW stops)");
 }
@@ -194,6 +228,7 @@ void VoxProcessorBase::stopCapture()
 
     if (n < (int) (0.1 * currentSampleRate))
     {
+        issue = Issue::nothingCaptured;
         setStatus ("Nothing captured - press CAPTURE, then play your DAW");
         return;
     }
@@ -205,6 +240,7 @@ void VoxProcessorBase::stopCapture()
     const auto range = VoxDSP::findNonSilentRange (captured, currentSampleRate);
     if (range.isEmpty())
     {
+        issue = Issue::silence;
         setStatus ("Captured audio was silent - is the plugin on the vocal track?");
         return;
     }
@@ -213,6 +249,16 @@ void VoxProcessorBase::stopCapture()
     trimmed.copyFrom (0, 0, captured, 0, range.getStart(), range.getLength());
     trimmed.copyFrom (1, 0, captured, 1, range.getStart(), range.getLength());
     setSource (std::move (trimmed), currentSampleRate, "Captured");
+    if (capturePpqValid.load())
+        sourcePpq = capturePpq.load() + range.getStart() / currentSampleRate * hostBpm.load() / 60.0;
+}
+
+void VoxProcessorBase::cancelCapture()
+{
+    capturing = false;
+    captureShouldFinish = false;
+    captureWritePos = 0;
+    sendChangeMessage();
 }
 
 double VoxProcessorBase::getCapturedSeconds() const
@@ -227,6 +273,10 @@ void VoxProcessorBase::setSource (juce::AudioBuffer<float> buffer, double rate, 
     source = VoxDSP::toStereo (buffer);
     sourceRate = rate;
     words = VoxDSP::detectWords (source, sourceRate);
+    issue = Issue::none;
+    sourcePpq = -1.0;
+    wordPicked = words.size() < 2;   // nothing to choose from
+    soundPicked = resultExported = false;
     selection = words.empty() ? juce::Range<int> (0, source.getNumSamples()) : words.front();
 
     status = description + juce::String::formatted (" - %.2f s, ", source.getNumSamples() / sourceRate)
@@ -242,6 +292,9 @@ void VoxProcessorBase::clearSource()
     preview.setSize (0, 0);
     words.clear();
     selection = {};
+    issue = Issue::none;
+    sourcePpq = -1.0;
+    wordPicked = soundPicked = resultExported = false;
     setStatus ("Drop a vocal here or press CAPTURE and play your DAW");
 }
 
@@ -250,6 +303,7 @@ bool VoxProcessorBase::loadFile (const juce::File& file)
     std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
     if (reader == nullptr)
     {
+        issue = Issue::cantRead;
         setStatus ("Can't read " + file.getFileName());
         return false;
     }
@@ -260,6 +314,43 @@ bool VoxProcessorBase::loadFile (const juce::File& file)
     reader->read (&buf, 0, len, 0, true, true);
     setSource (std::move (buf), reader->sampleRate, file.getFileName());
     return true;
+}
+
+bool VoxProcessorBase::loadDemo()
+{
+    juce::FlacAudioFormat flac;
+    std::unique_ptr<juce::AudioFormatReader> reader (flac.createReaderFor (
+        new juce::MemoryInputStream (VoxBinary::demo_vocal_flac, (size_t) VoxBinary::demo_vocal_flacSize, false), true));
+    if (reader == nullptr)
+        return false;
+    juce::AudioBuffer<float> buf ((int) reader->numChannels, (int) reader->lengthInSamples);
+    reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+    setSource (std::move (buf), reader->sampleRate, "Example");
+    return true;
+}
+
+double VoxProcessorBase::getClipSongPosition() const
+{
+    if (sourcePpq < 0.0 || result.getNumSamples() == 0)
+        return -1.0;
+    // the DAW places audio by its own tempo, whatever the effect was rendered with
+    return sourcePpq + (selection.getStart() - resultWordOffset) / sourceRate * hostBpm.load() / 60.0;
+}
+
+VoxProcessorBase::ClipPlace VoxProcessorBase::getClipPlace() const
+{
+    ClipPlace p;
+    const double start = getClipSongPosition(), bar = getBeatsPerBar();
+    if (sourcePpq < 0.0 || start < 0.0)
+        return p;
+    const int index = (int) std::floor (start / bar + 1.0e-6);
+    p.known = true;
+    p.bar = index + 1;
+    if (alignToBar)
+        p.padSamples = juce::jmax (0, juce::roundToInt ((start - index * bar) * 60.0 / hostBpm.load() * sourceRate));
+    else
+        p.beat = 1.0 + (start - index * bar) * timeSigDen.load() / 4.0;
+    return p;
 }
 
 void VoxProcessorBase::setSelection (juce::Range<int> r)
@@ -326,6 +417,7 @@ void VoxProcessorBase::clearManualBpm()
 void VoxProcessorBase::renderNow()
 {
     renderPending = false;
+    resultExported = false;
 
     if (! hasSource() || selection.isEmpty())
     {
@@ -340,10 +432,12 @@ void VoxProcessorBase::renderNow()
     word.copyFrom (1, 0, source, 1, selection.getStart(), selection.getLength());
 
     int preRoll = 0;
+    renderedWordOffset = -1;
     juce::AudioBuffer<float> newPreview;
     result = renderEffect (word, sourceRate, preRoll, newPreview);
     preview = newPreview.getNumSamples() > 0 ? std::move (newPreview) : result;
     resultPreRoll = preRoll;
+    resultWordOffset = renderedWordOffset >= 0 ? renderedWordOffset : preRoll;
     sendChangeMessage();
 }
 
@@ -430,6 +524,7 @@ juce::File VoxProcessorBase::exportResult (const juce::File& destination)
     std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
     if (stream == nullptr)
     {
+        issue = Issue::cantWrite;
         setStatus ("Can't write " + file.getFullPathName());
         return {};
     }
@@ -439,9 +534,18 @@ juce::File VoxProcessorBase::exportResult (const juce::File& destination)
         return {};
     stream.release();   // writer owns the stream now
 
+    if (const int pad = getClipPlace().padSamples; pad > 0)   // silence up to the clip, so the file starts on a bar line
+    {
+        juce::AudioBuffer<float> silence (2, pad);
+        silence.clear();
+        writer->writeFromAudioSampleBuffer (silence, 0, pad);
+    }
     writer->writeFromAudioSampleBuffer (result, 0, result.getNumSamples());
     writer.reset();
 
+    issue = Issue::none;
+    resultExported = true;
+    lastExport = file;
     status = "Saved " + file.getFileName();
     if (resultPreRoll > 0)
         status += juce::String::formatted ("  (word starts at %.2f beats)", resultPreRoll / sourceRate * getBpm() / 60.0);
@@ -458,6 +562,7 @@ void VoxProcessorBase::getStateInformation (juce::MemoryBlock& destData)
     extra.setProperty ("manualBpm", manualBpm.load(), nullptr);
     extra.setProperty ("includeWord", includeWordInExport, nullptr);
     extra.setProperty ("preset", currentPreset, nullptr);
+    extra.setProperty ("alignToBar", alignToBar, nullptr);
     extra.setProperty ("selStart", selection.getStart(), nullptr);
     extra.setProperty ("selEnd", selection.getEnd(), nullptr);
 
@@ -472,6 +577,7 @@ void VoxProcessorBase::getStateInformation (juce::MemoryBlock& destData)
                 writer->writeFromAudioSampleBuffer (source, 0, source.getNumSamples());
         }
         extra.setProperty ("rate", sourceRate, nullptr);
+        extra.setProperty ("songPos", sourcePpq, nullptr);
         extra.setProperty ("audio", flacData.toBase64Encoding(), nullptr);
     }
 
@@ -500,6 +606,7 @@ void VoxProcessorBase::setStateInformation (const void* data, int sizeInBytes)
     manualBpm = (double) extra.getProperty ("manualBpm", 0.0);
     includeWordInExport = (bool) extra.getProperty ("includeWord", false);
     currentPreset = (int) extra.getProperty ("preset", 0);
+    alignToBar = (bool) extra.getProperty ("alignToBar", true);
 
     const auto audio = extra.getProperty ("audio").toString();
     if (audio.isEmpty()) return;
@@ -511,7 +618,8 @@ void VoxProcessorBase::setStateInformation (const void* data, int sizeInBytes)
     const juce::Range<int> sel ((int) extra.getProperty ("selStart", 0), (int) extra.getProperty ("selEnd", 0));
 
     juce::WeakReference<VoxProcessorBase> weak (this);
-    auto restore = [weak, flacData, rate, sel]
+    const double songPos = extra.getProperty ("songPos", -1.0);
+    auto restore = [weak, flacData, rate, sel, songPos]
     {
         auto* self = weak.get();
         if (self == nullptr) return;
@@ -521,6 +629,8 @@ void VoxProcessorBase::setStateInformation (const void* data, int sizeInBytes)
         juce::AudioBuffer<float> buf ((int) reader->numChannels, (int) reader->lengthInSamples);
         reader->read (&buf, 0, buf.getNumSamples(), 0, true, true);
         self->setSource (std::move (buf), rate, "Restored session audio");
+        self->sourcePpq = songPos;
+        self->wordPicked = self->soundPicked = true;   // a saved project is past the first steps
         if (! sel.isEmpty())
             self->setSelection (sel);
     };

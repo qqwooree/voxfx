@@ -9,13 +9,13 @@
     {
       "id": "retake",
       "name": "Retake",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "Vocal",
-      "released": "2026-12-19",
+      "released": "2026-12-22",
       "tagline": "Vocal stutter: I-I-I-I'm, locked to your tempo.",
       "tagline_ru": "Повторы вокала точно в темп.",
       "description": "Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Fade in, ping-pong pan, chorus, phone and backverb. Drag the result back into your playlist.",
-      "changelog": "New light design, factory presets, bypass, level control.",
+      "changelog": "New window that tells you what to press: four steps, clickable words, styles that play at once. The clip comes with the bar to put it on.",
       "formats": [
         "VST3",
         "AU",
@@ -23,18 +23,18 @@
       ],
       "category_ru": "Вокальный плагин",
       "description_ru": "Статтер «I-I-I-I’m» ровно в темп бита: записал фразу, выбрал слово — Retake повторит его начало. Хорус, телефон, реверб и 6 пресетов.",
-      "changelog_ru": "Новый светлый дизайн, заводские пресеты, обход (bypass) и громкость повторов."
+      "changelog_ru": "Новое окно само подсказывает, что нажимать: четыре шага, слова выбираются кликом, стили сразу звучат. К клипу плагин подскажет такт, куда его положить."
     },
     {
       "id": "inhale",
       "name": "Inhale",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "Vocal",
-      "released": "2026-12-19",
+      "released": "2026-12-22",
       "tagline": "Reverse reverb riser that breathes into the word.",
       "tagline_ru": "Реверб, который вдыхает в слово.",
       "description": "A reversed reverb swell that ends exactly on the first syllable. Length synced to the tempo, size, tone, width, tremolo and low cut. Works on instruments too.",
-      "changelog": "New light design, factory presets, bypass, adjustable low cut.",
+      "changelog": "New window that tells you what to press: four steps, clickable words, styles that play at once. The clip comes with the bar to put it on.",
       "formats": [
         "VST3",
         "AU",
@@ -42,7 +42,7 @@
       ],
       "category_ru": "Вокальный плагин",
       "description_ru": "Перевёрнутый реверб, который «вдыхает» прямо в слово и заканчивается точно на нём. Длина в тактах, тремоло в темп, работает и на инструментах.",
-      "changelog_ru": "Новый светлый дизайн, заводские пресеты, обход (bypass) и настраиваемый срез низов."
+      "changelog_ru": "Новое окно само подсказывает, что нажимать: четыре шага, слова выбираются кликом, стили сразу звучат. К клипу плагин подскажет такт, куда его положить."
     }
   ]
 }
