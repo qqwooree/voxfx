@@ -30,7 +30,7 @@ void SplashComponent::tick()
 {
     if (finished) return;
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    if (last > 0.0) setTime (t + juce::jlimit (0.0, 0.034, now - last));    // a slow frame never skips ahead
+    if (last > 0.0) setTime (t + juce::jlimit (0.0, 0.034, (now - last) * Animated::timeScale));    // a slow frame never skips ahead
     last = now;
 
     if (t >= holdStart && ! std::exchange (holdSignalled, true) && onHold) onHold();

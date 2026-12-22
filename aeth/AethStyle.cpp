@@ -41,6 +41,11 @@ juce::Font AethFonts::body (float height, int weight, float tracking)
 
 //==============================================================================
 bool Animated::instantMode = false;
+#if AETH_DEV
+double Animated::timeScale = 1.0 / juce::jmax (1.0, juce::SystemStats::getEnvironmentVariable ("AETH_SLOWMO", "1").getDoubleValue());
+#else
+double Animated::timeScale = 1.0;
+#endif
 
 void Animated::kick()
 {
@@ -55,7 +60,7 @@ void Animated::kick()
         {
             if (! running) return;
             const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-            const double dt = last > 0.0 ? juce::jlimit (0.001, 0.04, now - last) : 1.0 / 60.0;
+            const double dt = last > 0.0 ? juce::jlimit (0.001, 0.04, (now - last) * timeScale) : timeScale / 60.0;
             last = now;
             if (! animate (dt))
             {

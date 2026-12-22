@@ -68,6 +68,10 @@ public:
         if (args[0] == "--aeth-list" || args[0] == "--aeth-install" || args[0] == "--aeth-uninstall-all")
             return finish (runHeadless (args));
 
+       #if AETH_DEV
+        if (auto z = juce::SystemStats::getEnvironmentVariable ("AETH_ZOOM", {}).getFloatValue(); z > 0.0f)
+            juce::Desktop::getInstance().setGlobalScaleFactor (z);
+       #endif
         mainWindow = std::make_unique<MainWindow>();
     }
 

@@ -77,6 +77,7 @@ public:
     virtual ~Animated() = default;
     void kick();
     static bool instantMode;          // snapshots/tests: jump to the end state at once
+    static double timeScale;          // developer builds: AETH_SLOWMO=5 plays everything 5x slower (for filming)
 
 protected:
     virtual bool animate (double dt) = 0;

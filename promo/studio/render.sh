@@ -1,0 +1,2 @@
+n=$1; wh=$2; o=$3; rm -rf fr_$o; for k in 0 1 2 3; do node shoot.js $n $wh fr_$o frames $k 4 & done; wait
+ffmpeg -loglevel error -y -framerate 60 -i fr_$o/%05d.jpg -i a/$n.wav -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -vf "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 256k -shortest -movflags +faststart $o.mp4 && ls fr_$o | wc -l; ls -la $o.mp4
