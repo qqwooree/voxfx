@@ -23,6 +23,7 @@ public:
 
 private:
     void timerCallback() override;
+    void labelPaste();
     juce::Rectangle<float> wave() const;
 
     IntakeProcessor& proc;

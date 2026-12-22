@@ -49,8 +49,7 @@ BeatCard::BeatCard (IntakeProcessor& p)
     field.onReturnKey = [this] { if (onLink != nullptr) onLink (field.getText()); };
     field.onTextChange = [this]
     {
-        // Ctrl+V of a good link is as clear as a click on the button
-        pasteButton.setText (field.isEmpty() ? VoxText { "Paste the link", "Вставить ссылку" } : VoxText { "Download", "Скачать" }, "download");
+        labelPaste();
         resized();
         repaint();
     };
@@ -70,8 +69,14 @@ BeatCard::BeatCard (IntakeProcessor& p)
     startTimerHz (30);
 }
 
+void BeatCard::labelPaste()
+{
+    pasteButton.setText (field.isEmpty() ? VoxText { "Paste the link", "Вставить ссылку" } : VoxText { "Download", "Скачать" }, "download");
+}
+
 void BeatCard::refresh()
 {
+    labelPaste();
     busy = proc.isBusy();
     loaded = proc.getBeat() != nullptr && ! busy;
     for (auto* c : std::initializer_list<juce::Component*> { &field, &pasteButton, &fileButton }) c->setVisible (! busy && ! loaded);
