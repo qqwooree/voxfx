@@ -288,13 +288,13 @@ void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<
         static const auto needle = svg ("M15.8 8.2L13.6 13.6L8.2 15.8L10.4 10.4Z");
         juce::Path ring; ring.addEllipse (3.0f, 3.0f, 18.0f, 18.0f);
         line (ring);
-        line (needle, juce::AffineTransform::rotation (juce::MathConstants<float>::pi * m, 12.0f, 12.0f));
+        line (needle, juce::AffineTransform::rotation (0.38f * bump, 12.0f, 12.0f));
     }
     else if (name == "search")
     {
         juce::Path p; p.addEllipse (4.0f, 4.0f, 13.0f, 13.0f);
         p.startNewSubPath (15.4f, 15.4f); p.lineTo (20.5f, 20.5f);
-        line (p, juce::AffineTransform::rotation (-0.35f * bump, 12.0f, 12.0f));
+        line (p, juce::AffineTransform::scale (1.0f + 0.08f * m, 1.0f + 0.08f * m, 12.0f, 12.0f));
     }
     else if (name == "download")
     {
@@ -318,7 +318,7 @@ void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<
             p.addEllipse (9.0f, 9.0f, 6.0f, 6.0f);
             return p;
         }();
-        line (gear, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+        line (gear, juce::AffineTransform::rotation (juce::MathConstants<float>::pi * 0.25f * m, 12.0f, 12.0f));   // exactly one tooth
     }
     else if (name == "refresh")
     {
@@ -368,12 +368,12 @@ void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<
     else if (name == "plus")
     {
         static const auto p = svg ("M12 5V19M5 12H19");
-        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+        line (p);
     }
     else if (name == "close")
     {
         static const auto p = svg ("M6 6L18 18M18 6L6 18");
-        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+        line (p);
     }
     else if (name == "alert")
     {
@@ -390,7 +390,7 @@ void drawAethIcon (juce::Graphics& g, const juce::String& name, juce::Rectangle<
     else if (name == "news")
     {
         static const auto p = svg ("M12 3C12.6 8.6 15.4 11.4 21 12C15.4 12.6 12.6 15.4 12 21C11.4 15.4 8.6 12.6 3 12C8.6 11.4 11.4 8.6 12 3Z");
-        line (p, juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi * m, 12.0f, 12.0f));
+        line (p);
     }
 }
 

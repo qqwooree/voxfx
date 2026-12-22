@@ -222,7 +222,7 @@ void RefreshButton::paintButton (juce::Graphics& g, bool, bool)
     g.setColour (juce::Colour (0xffc4c7c6).interpolatedWith (dark, h));
     g.drawEllipse (r.reduced (0.5f), 1.0f);
     drawAethIcon (g, "refresh", r.withSizeKeepingCentre (21.0f, 21.0f), ink.interpolatedWith (paper, h),
-                  angle.value / (2.0f * pi) + (busy ? 0.0f : 0.08f * h), 1.9f);
+                  angle.value / (2.0f * pi), 1.9f);
 }
 
 //==============================================================================

@@ -9,8 +9,8 @@ namespace AethLogos
 
     // Retake: kick 0..1 throws the six shards apart (0 = whole mark), beat picks which of them lead.
     void drawRetake (juce::Graphics&, juce::Point<float> centre, float r, juce::Colour, float kick, int beat);
-    // Inhale: the wave turned by `angle` and drawn in by `pull` 0..1.
-    void drawInhale (juce::Graphics&, juce::Point<float> centre, float r, juce::Colour, float angle, float pull);
+    // Inhale: the wave curls into itself by `pull` 0..1. It never spins: only its tail winds in.
+    void drawInhale (juce::Graphics&, juce::Point<float> centre, float r, juce::Colour, float pull);
 }
 
 // Living cover of a plug-in: mist with depth, a miniature of the plug-in (or its big mark).
@@ -46,8 +46,6 @@ private:
     juce::Rectangle<float> panelArea;
 
     Spring energy { 5.0f }, px { 7.0f }, py { 7.0f }, intro { 6.0f, 0.72f };
-    Spring turnRest { 5.5f, 1.0f, 0.004f };     // what is left of an interrupted turn
     bool active = false;
-    float markAngle() const;
     double introDelay = 0.0, phase = 0.0, drift = 0.0;
 };

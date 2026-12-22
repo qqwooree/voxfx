@@ -65,20 +65,45 @@ void AethLogos::drawRetake (juce::Graphics& g, juce::Point<float> c, float r, ju
         const auto m = shards[i].getBounds().getCentre();
         const float len = juce::jmax (1.0f, m.getDistanceFromOrigin());
         const bool leads = ((int) i + beat) % 2 == 0;
-        const float push = kick * (leads ? 34.0f : 13.0f);
-        const float turn = kick * (leads ? 0.24f : -0.10f);
-        g.fillPath (shards[i], juce::AffineTransform::rotation (turn, m.x, m.y)
-                                   .translated (m.x / len * push, m.y / len * push).followedBy (place));
+        const float push = kick * (leads ? 21.0f : 8.0f);
+        g.fillPath (shards[i], juce::AffineTransform::translation (m.x / len * push, m.y / len * push).followedBy (place));
     }
 }
 
-void AethLogos::drawInhale (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour colour, float angle, float pull)
+void AethLogos::drawInhale (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour colour, float pull)
 {
     static const auto wave = parse (AethLogoData::inhale);
-    const float s = r / 100.0f * (1.0f - 0.2f * pull);
+    const auto place = juce::AffineTransform::scale (r / 100.0f).translated (c);
     g.setColour (colour);
+    if (std::abs (pull) < 0.002f)
+    {
+        for (auto& p : wave) g.fillPath (p, place);
+        return;
+    }
+
+    // The further from the eye of the curl, the more a point winds in, along the direction of the curl.
+    const juce::Point<float> eye (-8.0f, 8.0f);
+    auto bend = [&] (float x, float y)
+    {
+        const auto d = juce::Point<float> (x, y) - eye;
+        const float far = juce::jmin (1.4f, d.getDistanceFromOrigin() / 100.0f);
+        const float a = pull * 0.40f * far * far, k = 1.0f - 0.09f * pull;
+        return eye + juce::Point<float> (d.x * std::cos (a) - d.y * std::sin (a), d.x * std::sin (a) + d.y * std::cos (a)) * k;
+    };
     for (auto& p : wave)
-        g.fillPath (p, juce::AffineTransform::rotation (angle, -6.0f, 6.0f).scaled (s).translated (c));
+    {
+        juce::Path out;
+        for (juce::Path::Iterator i (p); i.next();)
+            switch (i.elementType)
+            {
+                case juce::Path::Iterator::startNewSubPath: out.startNewSubPath (bend (i.x1, i.y1)); break;
+                case juce::Path::Iterator::lineTo:          out.lineTo (bend (i.x1, i.y1)); break;
+                case juce::Path::Iterator::quadraticTo:     out.quadraticTo (bend (i.x1, i.y1), bend (i.x2, i.y2)); break;
+                case juce::Path::Iterator::cubicTo:         out.cubicTo (bend (i.x1, i.y1), bend (i.x2, i.y2), bend (i.x3, i.y3)); break;
+                case juce::Path::Iterator::closePath:       out.closeSubPath(); break;
+            }
+        g.fillPath (out, place);
+    }
 }
 
 //==============================================================================
@@ -93,14 +118,7 @@ ArtView::ArtView (const juce::String& pluginId, Kind k)
 void ArtView::setActive (bool on)
 {
     if (on == active) return;
-    // the wave never jumps: whatever part of a turn it is in is carried over and unwinds softly
-    const float before = markAngle();
     active = on;
-    turnRest.value = before - (on ? markAngle() - turnRest.value : 0.0f);
-    while (turnRest.value > pi)  turnRest.value -= 2.0f * pi;
-    while (turnRest.value < -pi) turnRest.value += 2.0f * pi;
-    turnRest.velocity = 0.0f;
-    turnRest.target = 0.0f;
     energy.target = on ? 1.0f : 0.0f;
     if (! on) px.target = py.target = 0.0f;
     if (! instantMode) kick();
@@ -122,19 +140,11 @@ void ArtView::playIntro (double delay)
     kick();
 }
 
-// A full turn per bar: slow at first, sucked in towards the end.
-float ArtView::markAngle() const
-{
-    const float p = (float) std::fmod (phase, 1.0);
-    return turnRest.value - (active ? juce::MathConstants<float>::twoPi * Ease::inOut (p) : 0.0f);
-}
-
 bool ArtView::animate (double dt)
 {
     bool b = energy.tick (dt);
     b = px.tick (dt) || b;
     b = py.tick (dt) || b;
-    b = turnRest.tick (dt) || b;
     if (introDelay > 0.0) { introDelay -= dt; b = true; }
     else b = intro.tick (dt) || b;
 
@@ -364,14 +374,15 @@ void ArtView::drawMark (juce::Graphics& g, juce::Point<float> c, float r) const
     {
         float amp = 0.0f; int hit = 0;
         const float ring = hitEnergy (amp, hit) * e;
-        const float kick = in < 1.0f || intro.target != intro.value ? juce::jmax (ring, std::abs (1.0f - in) * 1.7f) : ring;
+        const float kick = in < 1.0f || intro.target != intro.value ? juce::jmax (ring, std::abs (1.0f - in) * 1.3f) : ring;
         AethLogos::drawRetake (g, c, r, colour, kick, hit);
     }
     else if (id == "inhale")
     {
+        // one breath per bar: a long inhale, a quicker release
         const float p = (float) std::fmod (phase, 1.0);
-        const float pull = std::sin (p * pi) * e;
-        AethLogos::drawInhale (g, c, r * Ease::mix (0.55f, 1.0f, in), colour, markAngle() + (1.0f - in) * 2.6f, pull * 0.7f);
+        const float breath = Ease::inOut (Ease::range (p, 0.0, 0.66)) * (1.0f - Ease::inOut (Ease::range (p, 0.66, 1.0)));
+        AethLogos::drawInhale (g, c, r * Ease::mix (0.8f, 1.0f, in), colour, breath * e + (1.0f - in));
     }
 }
 
