@@ -381,8 +381,7 @@ void VoxEditorBase::soundChanged()
 
 void VoxEditorBase::startRecording()
 {
-    proc.clearSource();
-    proc.startCapture();
+    proc.startCapture();   // the old vocal stays until the new one is there
     updateState();
 }
 
@@ -525,7 +524,7 @@ void VoxEditorBase::updateGuide (int step)
             text = { "Recording ends by itself when the song stops.", "Когда песня остановится, запись закончится сама." };
         }
     }
-    else if (step == 0)
+    else if (step == 0 || proc.getIssue() == Issue::nothingCaptured || proc.getIssue() == Issue::silence || proc.getIssue() == Issue::cantRead)
     {
         switch (proc.getIssue())
         {

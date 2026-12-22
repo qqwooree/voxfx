@@ -182,6 +182,19 @@ static void guidedTour (const juce::String& name, const juce::File& input, const
     q.renderNow();
     check (q.getClipPlace().known && q.getClipPlace().bar == place.bar, "saved project remembers the bar");
 
+    // recording again: neither Cancel nor a failed take may lose the vocal
+    const int kept = p.getSource().getNumSamples();
+    p.startCapture();
+    check (step2() == 0, "recording again asks for Play");
+    p.cancelCapture();
+    check (step2() > 0 && p.getSource().getNumSamples() == kept, "Cancel keeps the old vocal");
+    p.loadFile (juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    const auto complaint = (step2(), ed2.getGuideText());
+    p.playPreview();
+    step2();
+    check (p.getSource().getNumSamples() == kept && complaint != ed2.getGuideText(), "a bad file is explained and changes nothing");
+    p.stopPlayback();
+
     // the song loops while recording: the position is not trustworthy any more
     p.startCapture();
     daw.playing = true;

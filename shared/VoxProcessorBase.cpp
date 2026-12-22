@@ -359,6 +359,7 @@ void VoxProcessorBase::setSelection (juce::Range<int> r)
     if (r.getLength() < (int) (0.01 * sourceRate))
         return;
     selection = r;
+    issue = Issue::none;
     renderNow();
 }
 
@@ -475,6 +476,7 @@ void VoxProcessorBase::playSelection()
 
 void VoxProcessorBase::playPreview()
 {
+    issue = Issue::none;   // the user moved on
     if (renderPending.load() || preview.getNumSamples() == 0)
         renderNow();
     if (preview.getNumSamples() > 0)
