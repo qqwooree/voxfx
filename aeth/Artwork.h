@@ -22,7 +22,7 @@ public:
 
     ArtView (const juce::String& pluginId, Kind);
 
-    void setPicture (const juce::Image& img) { picture = img; repaint(); }   // for plug-ins without a built-in cover
+    void setPicture (const juce::Image& img) { picture = img; mist = {}; repaint(); }   // for plug-ins without a built-in cover
     void setActive (bool);
     void setPointer (juce::Point<float> relative);        // -1..1 in both directions
     void playIntro (double delay);
