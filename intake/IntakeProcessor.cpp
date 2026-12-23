@@ -307,6 +307,12 @@ void IntakeProcessor::doLoad (const Task& t)
 
     if (t.kind != Task::Kind::restore)
         b->info = BeatAnalysis::analyse (b->audio, b->rate, going (Phase::analysing, 0.0f, 1.0f));
+    else if (b->info.keyConfidence < 0.0f)      // saved by 1.0.0, which mixed up neighbouring keys more often
+    {
+        const auto now = BeatAnalysis::analyse (b->audio, b->rate, going (Phase::analysing, 0.0f, 1.0f));
+        b->info.tonic = now.tonic;       b->info.minor = now.minor;       b->info.keyConfidence = now.keyConfidence;
+        b->info.altTonic = now.altTonic; b->info.altMinor = now.altMinor;
+    }
     if (cancelled) return;
     makePeaks (*b);
     b->file = source;
@@ -685,7 +691,7 @@ std::vector<IntakeProcessor::Recent> IntakeProcessor::getRecents()
 void IntakeProcessor::getStateInformation (juce::MemoryBlock& block)
 {
     juce::XmlElement x ("INTAKE_STATE");
-    x.setAttribute ("version", 1);
+    x.setAttribute ("version", 2);
     if (beat != nullptr)
     {
         const auto& i = beat->info;
@@ -719,7 +725,7 @@ void IntakeProcessor::setStateInformation (const void* data, int size)
     b->author = x->getStringAttribute ("author");
     b->url = x->getStringAttribute ("url");
     i.tonic = juce::jlimit (0, 11, x->getIntAttribute ("tonic"));       i.minor = x->getBoolAttribute ("minor", true);
-    i.keyConfidence = (float) x->getDoubleAttribute ("keyConfidence");
+    i.keyConfidence = x->getIntAttribute ("version") < 2 ? -1.0f : (float) x->getDoubleAttribute ("keyConfidence");
     i.altTonic = juce::jlimit (0, 11, x->getIntAttribute ("altTonic")); i.altMinor = x->getBoolAttribute ("altMinor");
     i.cents = juce::jlimit (-50.0, 50.0, x->getDoubleAttribute ("cents")); i.tuningConfidence = (float) x->getDoubleAttribute ("tuningConfidence");
     i.bpm = juce::jlimit (0.0, 320.0, x->getDoubleAttribute ("bpm"));   i.tempoConfidence = (float) x->getDoubleAttribute ("tempoConfidence");

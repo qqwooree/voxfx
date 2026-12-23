@@ -204,46 +204,63 @@ void findKey (const Harmony& h, BeatInfo& info)
         add (bass, b);
     }
 
-    // profiles made for electronic and hip-hop music
-    static const double major[12] = { 1.00, 0.00, 0.42, 0.00, 0.53, 0.37, 0.00, 0.77, 0.00, 0.38, 0.21, 0.30 };
-    static const double minor[12] = { 1.00, 0.00, 0.36, 0.39, 0.00, 0.38, 0.00, 0.74, 0.27, 0.00, 0.42, 0.23 };
-    const auto correlate = [] (const std::array<double, 12>& c, const double* p, int root)
+    // Weights learnt by tools/key_training from 532 annotated songs turned into beats and 240 made-up beats.
+    // Rows: note strength, its square root (quiet notes count more), bass. Columns: semitones above the root.
+    static const double major[3][12] = {
+        { 16.65, -11.22, 7.40, -13.66, 10.32, 0.47, -11.19, 12.98, -11.84, 2.06, -4.46, 2.51 },
+        { -4.33, -0.86, -0.08, -0.67, 1.07, 1.80, -0.70, -0.98, 1.25, 5.12, -4.06, 2.44 },
+        { 1.03, 8.82, 1.26, -1.33, -0.20, 2.27, -6.60, 1.16, 1.06, 2.68, -4.94, 0.09 } };
+    static const double minor[3][12] = {
+        { 17.90, -16.76, 3.07, 4.96, -12.80, 4.51, -10.83, 10.78, 1.88, -9.00, 7.93, -1.63 },
+        { -7.89, -3.96, 0.73, 3.30, 3.15, 3.68, 2.13, -0.14, -0.42, -1.05, -0.02, 0.48 },
+        { 3.46, -1.89, -1.18, 0.93, 1.22, 0.29, 0.60, -0.27, 2.89, -5.53, 0.80, 2.99 } };
+    constexpr double minorBias = 4.62;
+
+    const double top = *std::max_element (chroma.begin(), chroma.end()), bassTop = *std::max_element (bass.begin(), bass.end());
+    if (top <= 0.0) return;
+    std::array<double, 12> root {};
+    for (size_t i = 0; i < 12; ++i)
     {
-        double mc = 0.0, mp = 0.0;
-        for (int i = 0; i < 12; ++i) { mc += c[(size_t) i] / 12.0; mp += p[i] / 12.0; }
-        double xy = 0.0, xx = 0.0, yy = 0.0;
+        root[i] = std::sqrt (chroma[i] / top);
+        bass[i] = bassTop > 0.0 ? bass[i] / bassTop : 0.0;
+    }
+    for (auto* v : { &chroma, &root })      // zero mean, length one
+    {
+        double mean = 0.0, sq = 0.0;
+        for (auto x : *v) mean += x / 12.0;
+        for (auto& x : *v) { x -= mean; sq += x * x; }
+        for (auto& x : *v) x /= std::sqrt (sq) + 1.0e-9;
+    }
+    std::array<double, 24> p {};            // C major ... B major, C minor ... B minor
+    for (int k = 0; k < 24; ++k)
+    {
+        const auto& w = k < 12 ? major : minor;
+        double s = k < 12 ? 0.0 : minorBias;
         for (int i = 0; i < 12; ++i)
         {
-            const double x = c[(size_t) ((i + root) % 12)] - mc, y = p[i] - mp;
-            xy += x * y; xx += x * x; yy += y * y;
+            const auto pc = (size_t) ((i + k) % 12);
+            s += w[0][i] * chroma[pc] + w[1][i] * root[pc] + w[2][i] * bass[pc];
         }
-        return xx > 0.0 ? xy / std::sqrt (xx * yy) : 0.0;
-    };
-    const double bassTop = juce::jmax (1.0e-9, *std::max_element (bass.begin(), bass.end()));
+        p[(size_t) k] = s;
+    }
+    const double most = *std::max_element (p.begin(), p.end());
+    double sum = 0.0;
+    for (auto& x : p) sum += x = std::exp ((x - most) / 2.0);     // softened until the odds matched beats it had not seen
 
-    double first = -2.0, second = -2.0;
-    for (int root = 0; root < 12; ++root)
-        for (int m = 0; m < 2; ++m)
-        {
-            // the bass likes to sit on the root
-            const double s = correlate (chroma, m == 1 ? minor : major, root) + 0.12 * bass[(size_t) root] / bassTop + (m == 1 ? 0.08 : 0.0);   // a minor key and its relative major share all notes; beats are mostly minor
-            if (s > first)
-            {
-                second = first;
-                info.altTonic = info.tonic;
-                info.altMinor = info.minor;
-                first = s;
-                info.tonic = root;
-                info.minor = m == 1;
-            }
-            else if (s > second)
-            {
-                second = s;
-                info.altTonic = root;
-                info.altMinor = m == 1;
-            }
-        }
-    info.keyConfidence = (float) juce::jlimit (0.0, 1.0, (first - second) / 0.18) * (float) juce::jlimit (0.0, 1.0, first / 0.6);
+    const auto notesOf = [] (int k) { return k < 12 ? k : (k + 3) % 12; };     // a key and its relative share all notes
+    const int best = (int) (std::max_element (p.begin(), p.end()) - p.begin());
+    int alt = -1;
+    double same = 0.0;
+    for (int k = 0; k < 24; ++k)
+    {
+        if (notesOf (k) == notesOf (best)) same += p[(size_t) k];
+        else if (alt < 0 || p[(size_t) k] > p[(size_t) alt]) alt = k;
+    }
+    info.tonic = best % 12;
+    info.minor = best >= 12;
+    info.altTonic = alt % 12;
+    info.altMinor = alt >= 12;
+    info.keyConfidence = (float) (same / sum);
 }
 
 //==============================================================================

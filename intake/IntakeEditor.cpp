@@ -656,10 +656,19 @@ void IntakeEditor::updateState()
         static const VoxText same { "The same notes as ", "Те же ноты, что " }, maybe { "Or maybe ", "А может, " }, mine { "Your choice", "Твой выбор" };
         const int rel = (info.tonic + (info.minor ? 3 : 9)) % 12;
         juce::String line = same.get() + keyText (rel, ! info.minor);
-        const bool altIsRelative = info.altTonic == rel && info.altMinor != info.minor;
         if (proc.isKeyChanged()) line = mine.get() + ". " + line;
-        else if (info.keyConfidence < 0.35f && ! altIsRelative) line = maybe.get() + keyText (info.altTonic, info.altMinor) + utf8 (". Проверь на слух");
-        if (! VoxSettings::russian()) line = line.replace (utf8 ("Проверь на слух"), "Check by ear");
+        else if (info.unsureOfKey())
+        {
+            // neighbours differ in one note: name it, that is all there is to listen for
+            BeatInfo other = info;
+            other.tonic = info.altTonic;
+            other.minor = info.altMinor;
+            juce::StringArray here, there;
+            for (int k = 0; k < 12; ++k)
+                if (info.isInScale (k) != other.isInScale (k)) (info.isInScale (k) ? here : there).add (BeatInfo::noteName (k));
+            static const VoxText with { ": it has ", ": там " }, instead { ", not ", " вместо " }, ear { ". Check by ear", ". Проверь на слух" };
+            line = maybe.get() + keyText (info.altTonic, info.altMinor) + (here.size() == 1 ? with.get() + there[0] + instead.get() + here[0] : ear.get());
+        }
         keyTile.set (keyText (info.tonic, info.minor), {}, line, keyText (info.tonic, info.minor));
 
         static const VoxText cents { "cents", "центов" }, fine { "Standard tuning, nothing to change", "Обычный строй, менять ничего не надо" }, gone { "Removed: the clip is at A = 440 Hz", "Убран: клип будет в строе A = 440 Гц" },
@@ -919,7 +928,7 @@ void IntakeEditor::showKeyMenu()
     item (m, found.tonic, found.minor);
     const int rel = (found.tonic + (found.minor ? 3 : 9)) % 12;
     item (m, rel, ! found.minor);
-    if (found.altTonic != rel || found.altMinor == found.minor) item (m, found.altTonic, found.altMinor);
+    item (m, found.altTonic, found.altMinor);
     m.addSeparator();
     for (int i = 0; i < 12; ++i) { item (minors, i, true); item (majors, i, false); }
     m.addSubMenu (min.get(), minors);

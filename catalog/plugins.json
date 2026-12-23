@@ -11,13 +11,13 @@
     {
       "id": "intake",
       "name": "Intake",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Beats",
-      "released": "2026-12-22",
+      "released": "2026-12-23",
       "tagline": "A beat by link, with its key, detune and tempo.",
       "tagline_ru": "Бит по ссылке, сразу в тон.",
       "description": "Paste a YouTube link and Intake downloads the beat, finds its key, detune in cents and tempo, and tells you what to set in your autotune. Check it by ear, remove the detune in one click and drag the beat into your playlist. Files from your computer work too.",
-      "changelog": "First version.",
+      "changelog": "Finds the key more reliably. When two keys are close, it names the one note to listen for. Tries again by itself when a download breaks off.",
       "formats": [
         "VST3",
         "AU",
@@ -25,7 +25,7 @@
       ],
       "category_ru": "Инструмент для битов",
       "description_ru": "Вставь ссылку на YouTube: Intake скачает бит, найдёт тональность, детюн в центах и темп и подскажет, что выставить в автотюне. Проверь на слух, убери детюн одним кликом и тащи бит в плейлист. Файлы с компьютера тоже подходят.",
-      "changelog_ru": "Первая версия."
+      "changelog_ru": "Тональность определяется заметно точнее. Если две тональности похожи, плагин называет одну ноту, по которой их различить. При обрыве скачивания сам пробует ещё раз."
     },
     {
       "id": "retake",

@@ -280,7 +280,8 @@ Problem BeatDownloader::classify (const juce::String& out)
     if (has ({ "confirm your age", "age-restricted", "members-only", "join this channel", "private video", "purchase", "payment" })) return Problem::restricted;
     if (has ({ "not a bot", "HTTP Error 403", "HTTP Error 429", "too many requests" })) return Problem::refused;
     if (has ({ "video unavailable", "is not available", "has been removed", "been terminated", "no longer available", "not made this video available", "HTTP Error 404", "HTTP Error 410" })) return Problem::unavailable;
-    if (has ({ "getaddrinfo", "name resolution", "timed out", "connection refused", "network is unreachable", "failed to resolve", "unable to connect", "connection reset", "nodename nor servname" })) return Problem::offline;
+    if (has ({ "getaddrinfo", "name resolution", "timed out", "connection refused", "network is unreachable", "failed to resolve", "unable to connect", "connection reset", "nodename nor servname",
+               "WinError 100", "ssl:", "eof occurred", "remote end closed", "connection aborted", "handshake", "IncompleteRead" })) return Problem::offline;
     if (has ({ "no space left", "permission denied", "unable to open for writing", "errno 28" })) return Problem::disk;
     if (has ({ "requested format is not available", "no video formats", "larger than max-filesize" })) return Problem::noSound;
     return Problem::other;
@@ -307,6 +308,12 @@ BeatDownloader::Result BeatDownloader::fetchUrl (const juce::String& url, const 
     if (r.problem == Problem::refused || r.problem == Problem::other || r.problem == Problem::noSound || r.problem == Problem::unavailable)
         if (prepare (true, renewed, progress, cancel, error) && renewed && ! cancel)
             r = run (url, folder, progress, cancel);
+    // a hiccup of the network or of YouTube: once more before bothering the user
+    if (r.problem == Problem::other || r.problem == Problem::offline)
+    {
+        for (int i = 0; i < 20 && ! cancel; ++i) juce::Thread::sleep (100);
+        if (! cancel) r = run (url, folder, progress, cancel);
+    }
     if (r.problem != Problem::none) folder.deleteRecursively();
     return r;
 }

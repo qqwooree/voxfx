@@ -280,6 +280,16 @@ static void plugin (const juce::File& wav, const juce::String& url)
         check (q.getBeat() != nullptr && q.removeDetune && q.fromFirstBeat && q.isKeyChanged() && q.listened, "project restored");
         check (q.getBeat() != nullptr && std::abs (q.getBpm() - p.getBpm()) < 1.0e-6 && q.isClipReady(), "same numbers and clip");
         auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        auto old = std::make_unique<juce::XmlElement> (*xml);       // a project of 1.0.0 with a wrong key
+        old->setAttribute ("version", 1);
+        old->setAttribute ("tonic", (info.tonic + 5) % 12);
+        old->setAttribute ("keyConfidence", 0.1);
+        old->removeAttribute ("userTonic");
+        juce::MemoryBlock before;
+        juce::AudioProcessor::copyXmlToBinary (*old, before);
+        q.setStateInformation (before.getData(), (int) before.getSize());
+        q.waitUntilIdle();
+        check (q.getBeat() != nullptr && q.getInfo().tonic == info.tonic && q.getInfo().minor == info.minor && q.getInfo().keyConfidence > 0.0f && q.removeDetune, "an old project gets the better key");
         xml->setAttribute ("file", "/gone/beat.wav");
         juce::AudioProcessor::copyXmlToBinary (*xml, state);
         q.setStateInformation (state.getData(), (int) state.getSize());
