@@ -36,6 +36,8 @@ private:
     void prepare (float scale);
     void drawPanelStatic (juce::Graphics&) const;
     void drawPanelLive (juce::Graphics&, juce::Point<float> offset) const;
+    juce::Rectangle<float> styleTile (int) const;            // from the panel's top-left corner
+    void drawStyle (juce::Graphics&, juce::Rectangle<float> tile, int style, float amp, int hit) const;
     void drawMark (juce::Graphics&, juce::Point<float> centre, float r) const;
     float hitEnergy (float& amp, int& index) const;
 

@@ -13,7 +13,7 @@ const html = `<style>
 .logo{position:absolute;left:70px;top:200px;width:180px;fill:#17221c}
 .p{position:absolute;left:290px;top:88px;width:840px;height:560px;border-radius:15px;background:linear-gradient(#f1f2f2,#e3e4e4);box-shadow:0 20px 52px rgba(0,0,0,.24),0 0 0 1px rgba(255,255,255,.6) inset;padding:26px 30px}
 .t{font-size:38px;letter-spacing:.075em;height:52px;display:flex;align-items:center;justify-content:space-between}
-.t span{font-size:20px;letter-spacing:0;background:#2f302f;color:#f4f5f5;border-radius:9px;padding:12px 20px}
+.t em{font:800 43px/1 D;letter-spacing:-.02em}.t span{font-size:20px;letter-spacing:0;background:#2f302f;color:#f4f5f5;border-radius:9px;padding:12px 20px}
 .w{height:172px;margin-top:20px;border-radius:12px;background:linear-gradient(#353735,#3f413f);display:flex;align-items:center;gap:3.2px;padding:16px 20px;position:relative}
 .w i{flex:1;background:#d3d6d5;border-radius:2px}
 .n{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-top:18px}.n div{background:rgba(255,255,255,.72);border:1.5px solid #ced1d0;border-radius:12px;height:104px;padding:13px 18px;font-size:16px;color:#555857}
@@ -21,7 +21,7 @@ const html = `<style>
 .k{display:flex;gap:3px;margin-top:18px;height:122px}.k u{flex:1;background:#d9dbdb;border:1.5px solid #c3c6c5;border-top:0;border-radius:0 0 7px 7px;position:relative}.k u.on{background:#fff}
 .k s{position:absolute;z-index:1;right:-20px;top:0;width:34px;height:70px;background:#9b9f9d;border-radius:0 0 6px 6px}.k s.on,.k s.root{background:#1c1d1c}.k s.root::after{content:"";position:absolute;left:10px;bottom:8px;width:14px;height:14px;border-radius:50%;background:#f4f5f5}
 </style><svg class="logo" viewBox="-100 -100 200 200">${logo}</svg>
-<div class="p"><div class="t">INTAKE<span>Вставить ссылку</span></div><div class="w">${bars}</div>
+<div class="p"><div class="t"><em>Intake</em><span>Вставить ссылку</span></div><div class="w">${bars}</div>
 <div class="n"><div>Тональность<b>F# minor</b></div><div>Детюн<b>+12</b></div><div>Темп<b>140</b></div></div><div class="k">${keys}</div></div>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1200, height: 735 } });

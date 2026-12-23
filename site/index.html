@@ -3,13 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aeth: вокальные плагины Retake и Inhale</title>
-<meta name="description" content="Бесплатные вокальные плагины Aeth: Retake (повторы слова в темп) и Inhale (реверб, который вдыхает в слово). Один лаунчер, обновления приходят сами.">
+<title>Aeth: плагины для вокала и битов</title>
+<meta name="description" content="Бесплатные плагины для вокала и битов: Retake (статтер в темп), Inhale (обратный реверб перед словом) и Intake (тональность, детюн и темп бита по ссылке). Ставятся одной кнопкой. Windows и macOS.">
 <meta name="theme-color" content="#d9dada">
-<meta property="og:title" content="Aeth: твой звук, твоё пространство">
-<meta property="og:description" content="Бесплатные вокальные плагины Retake и Inhale для macOS и Windows.">
-<meta property="og:image" content="https://qqwooree.github.io/aeth/img/aeth-small.jpg">
+<link rel="canonical" href="https://qqwooree.github.io/aeth/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://qqwooree.github.io/aeth/">
+<meta property="og:site_name" content="Aeth">
+<meta property="og:title" content="Aeth: плагины для вокала и битов">
+<meta property="og:description" content="Retake, Inhale и Intake. Бесплатно, ставятся одной кнопкой. Windows и macOS.">
+<meta property="og:image" content="https://qqwooree.github.io/aeth/img/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="aeth-icon.png">
 <link rel="preload" href="fonts/InterTight-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Inter-500.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -65,7 +72,7 @@
   h1 span { display:block; }
   .sub { font-size:clamp(17px,1.5vw,20px); line-height:1.5; color:#3d403f; }
   .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:24px; }
-  .note { color:#3d403f; font-size:15px; margin-top:14px; }
+  .note { color:#3d403f; font-size:15px; margin-top:14px; } .note.phone { color:var(--ink); font-weight:500; } [hidden] { display:none !important; }
   .window { position:relative; margin:clamp(36px,4.6vw,64px) auto 0; max-width:1120px; aspect-ratio:2472/1290; overflow:hidden; border-radius:14px 14px 0 0;
     box-shadow:0 0 0 1px rgba(20,21,20,.16), 0 -1px 0 1px rgba(255,255,255,.55), 0 30px 80px rgba(20,24,22,.34); background:var(--bg); }
   .window img { width:100%; }
@@ -113,6 +120,7 @@
   details ol { margin:0; padding:0 0 26px 22px; color:var(--text2); } details li { padding:0 0 10px 6px; } details li::marker { color:var(--ink); font-weight:600; }
   b { font-weight:600; color:var(--ink); }
   code { font:500 .88em/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap:anywhere; }
+  details .small { padding:0 0 26px; color:var(--text2); font-size:15px; }
   .safe { padding-top:0; }
   .safe .wrap { border:1.5px solid var(--line); border-radius:14px; background:var(--card); padding:clamp(24px,3vw,40px); display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1.7fr); gap:18px 28px; align-items:center; }
   .safe svg { width:46px; height:46px; } .safe h2 { font-size:clamp(25px,2.4vw,32px); } .safe p { color:var(--text2); }
@@ -174,25 +182,27 @@
       <h1 data-lang="ru"><span>Твой звук.</span><span>Твоё пространство.</span></h1>
       <h1 data-lang="en"><span>Your sound.</span><span>Your space.</span></h1>
       <div class="side">
-        <p class="sub" data-lang="ru">Бесплатные плагины для вокала. Aeth ставит их в один клик и сам обновляет.</p>
-        <p class="sub" data-lang="en">Free vocal plug-ins. Aeth installs them in one click and keeps them up to date.</p>
+        <p class="sub" data-lang="ru">Бесплатные плагины для вокала и битов. Aeth ставит их в один клик и подскажет, когда выйдет новая версия.</p>
+        <p class="sub" data-lang="en">Free plug-ins for vocals and beats. Aeth installs them in one click and tells you when a new version is out.</p>
         <div class="buttons">
           <a class="btn primary dl" href="https://github.com/qqwooree/aeth/releases/latest/download/Aeth-Windows-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="drop" d="M12 4v11M7 10.5l5 5 5-5"/><path d="M4.5 16v3.5h15V16"/></svg><span>Скачать</span></a>
           <a class="btn ghost dl2" href="https://github.com/qqwooree/aeth/releases/latest/download/Aeth-macOS.pkg">macOS</a></div>
-        <p class="note" data-lang="ru">macOS 10.13+ и Windows 10/11. VST3, AU и отдельное приложение.</p>
-        <p class="note" data-lang="en">macOS 10.13+ and Windows 10/11. VST3, AU and a standalone app.</p>
+        <p class="note phone" data-lang="ru" hidden>Aeth ставится на компьютер. Отправь ссылку себе и открой её там.</p>
+        <p class="note phone" data-lang="en" hidden>Aeth runs on a computer. Send yourself the link and open it there.</p>
+        <p class="note" data-lang="ru">Windows 10/11 и macOS 10.13+. VST3, AU и отдельные приложения.</p>
+        <p class="note" data-lang="en">Windows 10/11 and macOS 10.13+. VST3, AU and standalone apps.</p>
       </div>
     </div>
-    <div class="window"><img src="img/aeth.jpg" srcset="img/aeth-small.jpg 1236w, img/aeth.jpg 2472w" sizes="(max-width:820px) 140vw, 1120px" width="2472" height="1440" alt="Окно Aeth: библиотека с плагинами Retake и Inhale"></div>
+    <div class="window"><img src="img/aeth.jpg" srcset="img/aeth-small.jpg 1236w, img/aeth.jpg 2472w" sizes="(max-width:820px) 140vw, 1120px" width="2472" height="1440" alt="Окно Aeth: библиотека с плагинами Intake, Retake и Inhale"></div>
   </div></div>
   <img class="fog a" src="img/fog.webp" alt=""><img class="fog b" src="img/fog.webp" alt="">
 </div>
 
 <main>
   <section class="plug" id="plugins"><div class="wrap">
-    <div class="head reveal"><h2 data-lang="ru">Слово, которое запомнят</h2><h2 data-lang="en">Make the word stick</h2>
-      <p data-lang="ru">Повтори его начало в темп или подведи к нему ревербом. Новые плагины появляются в Aeth сами.</p>
-      <p data-lang="en">Repeat its start in time, or let a reverb lead into it. New plug-ins show up in Aeth by themselves.</p></div>
+    <div class="head reveal"><h2 data-lang="ru">Три плагина для твоего звука</h2><h2 data-lang="en">Three plug-ins for your sound</h2>
+      <p data-lang="ru">Retake и Inhale работают с вокалом, Intake с битом. Новые плагины сами появляются в Aeth.</p>
+      <p data-lang="en">Retake and Inhale work on vocals, Intake on beats. New plug-ins show up in Aeth by themselves.</p></div>
     <div class="cards" id="cards"></div>
     <a class="author reveal" href="https://t.me/qqwooree" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.2 2.9 11.1c-.6.25-.6 1.05.05 1.25L7.6 13.8l1.8 5.5c.2.6.9.75 1.35.3l2.55-2.5 4.6 3.3c.5.35 1.15.1 1.3-.5l2.7-14.8c.1-.65-.5-1.15-1.1-.9zM7.6 13.8l9.8-6.2-7.2 7.3-.6 4.6"/></svg>
       <span data-lang="ru">Плагины делает <b>qqwooree</b>. Новинки и примеры с ними выходят в Telegram</span>
@@ -203,14 +213,14 @@
     <h2 class="reveal" data-lang="ru">Три шага до первого эффекта</h2><h2 class="reveal" data-lang="en">Three steps to your first effect</h2>
     <ol>
       <li class="reveal"><h3 data-lang="ru">Скачай Aeth</h3><h3 data-lang="en">Download Aeth</h3>
-        <p data-lang="ru">Кнопка сама выберет файл для твоего компьютера.</p>
-        <p data-lang="en">The button picks the right file for your computer.</p></li>
+        <p data-lang="ru">Кнопка сама выберет файл для Windows или macOS. Открывай сайт с компьютера.</p>
+        <p data-lang="en">The button picks the file for Windows or macOS. Open this page on your computer.</p></li>
       <li class="reveal"><h3 data-lang="ru">Нажми «Установить»</h3><h3 data-lang="en">Press “Установить” (Install)</h3>
         <p data-lang="ru">На карточке плагина или «Установить всё» внизу окна. Это пара секунд.</p>
         <p data-lang="en">On a plug-in card, or “Установить всё” (Install all) at the bottom. It takes a few seconds.</p></li>
       <li class="reveal"><h3 data-lang="ru">Открой свою DAW</h3><h3 data-lang="en">Open your DAW</h3>
-        <p data-lang="ru">В FL Studio: Options → Manage plugins → Find installed plugins. Потом добавь Retake или Inhale на дорожку с вокалом.</p>
-        <p data-lang="en">In FL Studio: Options → Manage plugins → Find installed plugins. Then add Retake or Inhale to the vocal track.</p></li>
+        <p data-lang="ru">В FL Studio: Options → Manage plugins → Find installed plugins. Потом добавь Retake или Inhale на дорожку с вокалом. Intake можно открыть на любой.</p>
+        <p data-lang="en">In FL Studio: Options → Manage plugins → Find installed plugins. Then add Retake or Inhale to the vocal track. Intake works on any track.</p></li>
     </ol>
   </div></section>
 
@@ -225,11 +235,13 @@
         <li>Пройди установщик. В конце Aeth откроется сам.</li></ol>
       <ol data-lang="en"><li>Open the downloaded <b>Aeth-macOS.pkg</b>. If macOS says it can't check it, press <b>Done</b>.</li>
         <li>Open <b>System Settings → Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b> next to Aeth-macOS.pkg.</li>
-        <li>Follow the installer. Aeth opens by itself at the end.</li></ol></details>
+        <li>Follow the installer. Aeth opens by itself at the end.</li></ol>
+      <p class="small" data-lang="ru">Intake скачивает биты по ссылке на macOS 12 и новее. На более старых открывай в нём файлы.</p>
+      <p class="small" data-lang="en">Intake downloads beats by link on macOS 12 and newer. On older systems, open files in it.</p></details>
     <details><summary>Windows</summary>
       <ol data-lang="ru"><li>Запусти <b>Aeth-Windows-Setup.exe</b>. Если появится синее окно «Windows защитила ваш компьютер», нажми <b>Подробнее → Выполнить в любом случае</b>.</li>
         <li>Пройди установку. Плагины ставятся в <code>C:\Program Files\Common Files\VST3\Aeth</code>, эту папку видит любая DAW.</li></ol>
-      <ol data-lang="en"><li>Run <b>Aeth-Windows-Setup.exe</b>. If a blue «Windows protected your PC» window appears, press <b>More info → Run anyway</b>.</li>
+      <ol data-lang="en"><li>Run <b>Aeth-Windows-Setup.exe</b>. If a blue “Windows protected your PC” window appears, press <b>More info → Run anyway</b>.</li>
         <li>Click through the setup. Plug-ins go to <code>C:\Program Files\Common Files\VST3\Aeth</code>, which every DAW scans.</li></ol></details>
     </div>
   </div></section>
@@ -237,8 +249,8 @@
   <section class="safe"><div class="wrap reveal">
     <svg viewBox="0 0 24 24" fill="none" stroke="#141514" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
     <h2 data-lang="ru">Каждый файл проверяется</h2><h2 data-lang="en">Every file is checked</h2>
-    <p data-lang="ru">Список плагинов подписан цифровой подписью, а каждый файл сверяется с отпечатком до установки. Aeth общается только со своим сервером релизов на GitHub по HTTPS и ставит плагины только в папки плагинов.</p>
-    <p data-lang="en">The plug-in list is digitally signed, and every download is checked against its fingerprint before anything is installed. Aeth only talks to its own GitHub release server over HTTPS and installs plug-ins only into your plug-in folders.</p>
+    <p data-lang="ru">Список плагинов подписан цифровой подписью, а каждый файл сверяется с отпечатком до установки. Aeth берёт файлы только со своей страницы на GitHub. Intake выходит в интернет, только когда ты вставляешь ссылку на бит.</p>
+    <p data-lang="en">The plug-in list is digitally signed, and every download is checked against its fingerprint before anything is installed. Aeth takes files only from its own page on GitHub. Intake goes online only when you paste a link to a beat.</p>
   </div></section>
 
   <section class="end"><div class="wrap reveal">
@@ -256,25 +268,36 @@
   const LOGOS = {"retakeWhole":["M-99.04 28.20C-99.04 28.10 -99.26 26.39 -99.52 24.40C-103.59 -6.76 -84.97 -32.89 -53.99 -39.49C-31.56 -44.27 -4.19 -38.57 12.08 -25.74L14.25 -24.02L14.25 -25.43C14.25 -35.83 8.58 -48.44 -0.10 -57.33C-10.76 -68.25 -24.08 -73.75 -41.06 -74.25L-46.26 -74.40L-44.20 -75.99C-19.83 -94.93 11.23 -101.22 37.33 -92.51C55.95 -86.29 71.08 -73.48 78.38 -57.75L79.46 -55.41L73.73 -51.64C54.46 -38.97 37.07 -27.31 16.59 -13.35C3.91 -4.72 4.64 -5.16 4.75 -6.09C4.83 -6.81 5.73 -15.76 6.01 -18.66C6.22 -20.75 6.48 -20.67 2.53 -19.70C-7.51 -17.22 -19.83 -12.19 -39.77 -2.42C-49.36 2.28 -69.66 12.88 -92.10 24.91C-98.37 28.27 -99.03 28.59 -99.04 28.20Z","M25.29 96.49C-4.22 93.86 -27.41 64.97 -31.99 25.12C-32.55 20.24 -32.87 12.87 -32.67 9.60L-32.49 6.64L-25.48 2.92C-21.63 0.87 -18.45 -0.78 -18.41 -0.74C-18.38 -0.70 -19.44 1.26 -20.78 3.61C-22.12 5.97 -23.18 7.92 -23.14 7.95C-17.78 11.39 10.72 28.15 10.85 27.94C10.94 27.78 11.22 26.59 11.46 25.30C12.50 19.63 15.31 5.05 16.42 -0.47C17.09 -3.78 17.63 -6.53 17.63 -6.57C17.63 -6.61 18.53 -7.09 19.63 -7.64C34.72 -15.20 58.19 -28.68 75.98 -39.99C78.72 -41.73 81.02 -43.09 81.10 -43.01C81.18 -42.93 81.06 -42.30 80.84 -41.60C80.61 -40.91 79.39 -36.93 78.12 -32.77C75.59 -24.45 73.83 -19.27 72.16 -15.22C63.10 6.69 48.11 22.29 27.78 31.00C24.61 32.35 18.32 34.49 17.55 34.47C17.26 34.46 10.56 32.56 2.66 30.24C-5.25 27.93 -12.10 25.95 -12.56 25.86L-13.41 25.69L-12.68 26.30C-8.90 29.52 -4.83 32.00 12.56 41.67C33.33 53.21 73.53 75.79 73.87 76.09C74.06 76.26 69.38 80.26 66.00 82.81C52.50 93.00 38.59 97.68 25.29 96.49Z","M74.88 65.86C60.32 58.00 46.43 50.53 40.65 47.46C37.31 45.67 34.60 44.18 34.64 44.15C34.67 44.11 35.27 44.19 35.97 44.32C38.67 44.83 44.83 45.08 48.37 44.81C69.64 43.22 87.56 31.34 98.38 11.64L99.95 8.78L100.13 11.64C101.18 28.39 96.09 48.12 87.15 61.88C85.34 64.67 81.87 69.45 81.65 69.44C81.58 69.44 78.53 67.83 74.88 65.86Z","M-47.22 90.35C-66.13 83.56 -83.18 67.58 -92.21 48.20C-93.22 46.03 -95.41 40.85 -95.41 40.63C-95.41 40.37 -87.67 36.15 -60.51 21.60C-43.68 12.59 -39.29 10.26 -39.23 10.33C-39.20 10.36 -39.86 11.30 -40.69 12.41C-57.55 34.98 -59.93 65.56 -46.58 88.12C-45.65 89.69 -44.92 91.02 -44.97 91.06C-45.01 91.10 -46.03 90.78 -47.22 90.35Z"],"retakeShards":["M4.75 -6.09C4.90 -7.39 5.83 -16.69 5.97 -18.27L6.10 -19.87L10.78 -22.37C13.35 -23.74 15.46 -24.95 15.46 -25.06C15.46 -25.17 15.25 -25.15 14.99 -25.01C14.29 -24.63 14.25 -24.67 14.25 -25.80C14.25 -35.81 8.44 -48.58 -0.10 -57.33C-10.76 -68.25 -24.08 -73.75 -41.06 -74.25L-46.26 -74.40L-44.20 -75.99C-19.83 -94.93 11.23 -101.22 37.33 -92.51C55.95 -86.29 71.08 -73.48 78.38 -57.75L79.46 -55.41L73.73 -51.64C54.46 -38.97 37.07 -27.31 16.59 -13.35C3.91 -4.72 4.64 -5.16 4.75 -6.09Z","M14.25 31.02L11.03 27.62L11.46 25.28C12.50 19.64 15.31 5.05 16.42 -0.47C17.09 -3.78 17.63 -6.53 17.63 -6.57C17.63 -6.61 18.53 -7.09 19.63 -7.64C34.72 -15.20 58.19 -28.68 75.98 -39.99C78.72 -41.73 81.02 -43.09 81.10 -43.01C81.18 -42.93 81.06 -42.30 80.84 -41.60C80.61 -40.91 79.39 -36.93 78.12 -32.77C75.59 -24.45 73.83 -19.27 72.16 -15.22C63.10 6.69 48.11 22.29 27.78 31.00C24.92 32.22 18.54 34.42 17.85 34.42C17.64 34.42 16.02 32.89 14.25 31.02Z","M-99.04 28.20C-99.04 28.10 -99.26 26.39 -99.52 24.40C-103.33 -4.75 -87.07 -30.00 -59.24 -38.15C-38.13 -44.32 -11.99 -40.87 6.72 -29.44C8.89 -28.12 13.77 -24.61 13.77 -24.38C13.77 -24.17 6.34 -20.41 5.92 -20.41C5.29 -20.41 0.29 -19.18 -2.41 -18.36C-10.75 -15.84 -23.39 -10.44 -39.77 -2.42C-49.36 2.28 -69.66 12.88 -92.10 24.91C-98.37 28.27 -99.03 28.59 -99.04 28.20Z","M25.29 96.49C-4.22 93.86 -27.41 64.97 -31.99 25.12C-32.55 20.24 -32.87 12.87 -32.67 9.60L-32.49 6.64L-25.48 2.92C-21.63 0.87 -18.45 -0.78 -18.41 -0.74C-18.38 -0.70 -19.44 1.26 -20.78 3.61C-22.12 5.97 -23.18 7.92 -23.14 7.95C-23.10 7.98 -15.46 12.54 -6.16 18.10L10.75 28.19L13.57 31.12C15.13 32.73 16.36 34.08 16.32 34.12C16.28 34.17 9.95 32.36 2.26 30.12C-5.42 27.87 -12.10 25.95 -12.56 25.86L-13.41 25.69L-12.68 26.30C-8.90 29.52 -4.83 32.00 12.56 41.67C33.33 53.21 73.53 75.79 73.87 76.09C74.06 76.26 69.38 80.26 66.00 82.81C52.50 93.00 38.59 97.68 25.29 96.49Z","M74.88 65.86C60.32 58.00 46.43 50.53 40.65 47.46C37.31 45.67 34.60 44.18 34.64 44.15C34.67 44.11 35.27 44.19 35.97 44.32C38.67 44.83 44.83 45.08 48.37 44.81C69.64 43.22 87.56 31.34 98.38 11.64L99.95 8.78L100.13 11.64C101.18 28.39 96.09 48.12 87.15 61.88C85.34 64.67 81.87 69.45 81.65 69.44C81.58 69.44 78.53 67.83 74.88 65.86Z","M-47.22 90.35C-66.13 83.56 -83.18 67.58 -92.21 48.20C-93.22 46.03 -95.41 40.85 -95.41 40.63C-95.41 40.37 -87.67 36.15 -60.51 21.60C-43.68 12.59 -39.29 10.26 -39.23 10.33C-39.20 10.36 -39.86 11.30 -40.69 12.41C-57.55 34.98 -59.93 65.56 -46.58 88.12C-45.65 89.69 -44.92 91.02 -44.97 91.06C-45.01 91.10 -46.03 90.78 -47.22 90.35Z"],"inhale":["M-23.04 79.74C-41.84 78.63 -58.09 71.28 -73.04 57.11C-92.35 38.81 -101.70 16.76 -99.81 -6.03C-96.14 -50.28 -57.25 -83.86 -14.79 -79.43C21.12 -75.69 46.52 -48.48 41.46 -19.16C38.87 -4.18 30.86 7.87 15.36 20.09C12.20 22.59 12.08 22.57 14.54 19.97C27.82 5.93 32.04 -9.77 26.17 -23.37C17.23 -44.11 -11.84 -51.54 -37.98 -39.76C-55.18 -32.02 -68.16 -18.54 -74.43 -1.94C-75.08 -0.20 -76.53 4.55 -76.53 4.95C-76.52 5.07 -75.92 4.00 -75.18 2.58C-68.07 -11.07 -54.69 -22.34 -37.67 -29.02C-21.30 -35.45 -3.85 -36.27 6.90 -31.11C19.49 -25.06 25.09 -13.73 22.36 0.17C21.86 2.70 21.72 2.62 21.58 -0.26C21.08 -10.34 14.24 -17.92 3.51 -20.27C0.68 -20.89 -6.32 -20.84 -9.44 -20.17C-24.16 -17.02 -37.14 -5.33 -41.41 8.61C-43.01 13.83 -43.38 20.46 -42.35 25.23C-37.78 46.22 -13.96 59.12 12.66 55.01C42.26 50.43 77.27 26.32 99.02 -4.48C100.60 -6.72 100.41 -6.08 98.53 -2.88C75.17 36.98 37.59 68.32 2.69 77.07C-4.36 78.83 -14.70 80.18 -19.48 79.94C-19.78 79.93 -21.38 79.84 -23.04 79.74Z"]};
   // built-in copy of the plug-ins; the live catalog replaces it when it loads
   let plugins = [
-    { id:"retake", name:"Retake", version:"1.1.0", formats:["VST3","AU","App"], tagline:"Vocal stutter: I-I-I-I'm, locked to your tempo.", tagline_ru:"Повторы вокала точно в темп.",
-      description:"Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Fade in, ping-pong pan, chorus, phone and backverb.",
-      description_ru:"Статтер «I-I-I-I’m» ровно в темп бита: записал фразу, выбрал слово, и Retake повторит его начало. Хорус, телефон, реверб и 6 пресетов." },
-    { id:"inhale", name:"Inhale", version:"1.1.0", formats:["VST3","AU","App"], tagline:"Reverse reverb riser that breathes into the word.", tagline_ru:"Реверб, который вдыхает в слово.",
-      description:"A reversed reverb swell that ends exactly on the first syllable. Length synced to the tempo, size, tone, width, tremolo and low cut. Works on instruments too.",
-      description_ru:"Перевёрнутый реверб, который «вдыхает» прямо в слово и заканчивается точно на нём. Длина в тактах, тремоло в темп, работает и на инструментах." }];
+    { id:"intake", name:"Intake", version:"1.0.1", formats:["VST3","AU","App"], tagline:"The key, detune and tempo of your beat.", tagline_ru:"Тональность, детюн и темп бита.",
+      description:"Paste a YouTube link and Intake downloads the beat, finds its key, detune in cents and tempo, and tells you what to set in your autotune. Check it by ear, remove the detune in one click and drag the beat into your playlist. Files from your computer work too.",
+      description_ru:"Вставь ссылку на YouTube: Intake скачает бит, найдёт тональность, детюн в центах и темп и подскажет, что выставить в автотюне. Проверь на слух, убери детюн одним кликом и тащи бит в плейлист. Файлы с компьютера тоже подходят." },
+    { id:"retake", name:"Retake", version:"1.2.0", formats:["VST3","AU","App"], tagline:"Vocal stutter, locked to your tempo.", tagline_ru:"Статтер на вокале точно в темп.",
+      description:"Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Six ready-made styles, a second voice, a phone effect and reverse reverb. Drag the result back into your playlist.",
+      description_ru:"Записал фразу, выбрал слово, и Retake повторит его начало ровно в темп бита. Шесть готовых стилей, второй голос, эффект телефона и обратный реверб." },
+    { id:"inhale", name:"Inhale", version:"1.2.0", formats:["VST3","AU","App"], tagline:"Reverse reverb before the word.", tagline_ru:"Обратный реверб перед словом.",
+      description:"A reversed reverb that swells and ends exactly where the word begins. Length synced to the tempo, size, tone, width, pulse and low cut. Works on instruments too.",
+      description_ru:"Звук нарастает и заканчивается ровно там, где начинается слово. Длина в тактах, пульсация в темп, шесть готовых стилей. Работает и на инструментах." }];
   const $ = s => document.querySelector(s), all = s => document.querySelectorAll(s), root = document.documentElement;
   const still = matchMedia("(prefers-reduced-motion:reduce)").matches, touch = matchMedia("(hover:none)").matches;
 
   // ---------------------------------------------------------------- texts, downloads
   const base = "https://github.com/qqwooree/aeth/releases/latest/download/", win = /Windows/i.test(navigator.userAgent);
+  const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const files = { macOS:"Aeth-macOS.pkg", Windows:"Aeth-Windows-Setup.exe" }, first = win ? "Windows" : "macOS", other = win ? "macOS" : "Windows";
   const setLang = l => {
     root.lang = l; try { localStorage.setItem("aeth-lang", l); } catch (e) {}
     for (const b of all(".lang button")) b.setAttribute("aria-pressed", b.id === l);
-    document.title = l === "ru" ? "Aeth: вокальные плагины Retake и Inhale" : "Aeth: vocal plug-ins Retake and Inhale";
-    for (const b of all(".dl")) { b.href = base + files[first]; b.querySelector("span").textContent = (l === "ru" ? "Скачать для " : "Download for ") + first; }
-    for (const b of all(".dl2")) { b.href = base + files[other]; b.textContent = other; }
+    document.title = l === "ru" ? "Aeth: плагины для вокала и битов" : "Aeth: plug-ins for vocals and beats";
+    for (const b of all(".dl")) { b.href = phone ? "https://qqwooree.github.io/aeth/" : base + files[first]; b.querySelector("span").textContent = phone ? (l === "ru" ? "Отправить себе ссылку" : "Send yourself the link") : (l === "ru" ? "Скачать для " : "Download for ") + first; }
+    if (phone) for (const i of all(".dl svg")) i.innerHTML = '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z"/>';
+    for (const b of all(".dl2")) { b.hidden = phone; b.href = base + files[other]; b.textContent = other; }
+    for (const b of all(".phone")) b.hidden = !phone;
     cards();
+  };
+  if (phone) for (const b of all(".dl")) b.onclick = async ev => {
+    ev.preventDefault(); const url = "https://qqwooree.github.io/aeth/", ru = root.lang === "ru", t = b.querySelector("span");
+    try { if (navigator.share) await navigator.share({ title:"Aeth", url }); else { await navigator.clipboard.writeText(url); t.textContent = ru ? "Ссылка скопирована" : "Link copied"; setTimeout(() => setLang(root.lang), 2200); } }
+    catch (e) { if (e.name !== "AbortError") prompt(ru ? "Скопируй ссылку" : "Copy the link", url); }
   };
   $("#ru").onclick = () => setLang("ru"); $("#en").onclick = () => setLang("en");
   if (win) { const d = all("details"); d[0].open = false; d[1].open = true; }
@@ -329,18 +352,32 @@
       const shade = (c, blur, y) => { g.shadowColor = c; g.shadowBlur = blur * d; g.shadowOffsetY = y * d; }, flat = () => shade("transparent", 0, 0);
       const text = (s, x, y, size, weight, track = 0) => { g.font = weight + " " + size * k + "px Inter"; if ("letterSpacing" in g) g.letterSpacing = track * size * k + "px"; g.fillText(s, x, y); };
       rr(0, 0, w, h, 6 * k); shade("rgba(0,0,0,.24)", 22 * k, 8 * k); g.fillStyle = lin(0, h, "#f1f2f2", "#e3e4e4"); g.fill(); flat();
-      g.fillStyle = "#141514"; g.textBaseline = "middle"; g.textAlign = "left"; text(this.id.toUpperCase(), 15 * k, 21.5 * k, 16, 600, .075);
-      const chev = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(-3.6 * k, -1.9 * k); g.lineTo(0, 1.9 * k); g.lineTo(3.6 * k, -1.9 * k); g.lineWidth = 1.3 * k; g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#141514"; g.stroke(); g.restore(); };
-      for (const [x, bw] of [[207, 90], [306, 22], [333, 22]]) { rr(x * k, 10 * k, bw * k, 22 * k, 3.5 * k); g.fillStyle = "rgba(255,255,255,.35)"; g.fill(); g.lineWidth = .8; g.strokeStyle = "#b9bcbb"; g.stroke(); }
-      g.fillStyle = "#141514"; text("Init", 215 * k, 21.5 * k, 10.5, 500); chev(286 * k, 21 * k, 0); chev(317 * k, 21 * k, Math.PI / 2); chev(344 * k, 21 * k, -Math.PI / 2);
+      g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#141514"; g.font = "800 " + 19 * k + "px 'Inter Tight'"; if ("letterSpacing" in g) g.letterSpacing = -.02 * 19 * k + "px"; g.fillText(this.id[0].toUpperCase() + this.id.slice(1), 15 * k, 23 * k);
+      for (let i = 0; i < 4; i++) {   // the four steps
+        const x = (250 + 34 * i) * k, y = 22 * k, r = 6.6 * k; g.fillStyle = g.strokeStyle = i < 2 ? "#141514" : "#b9bcbb"; if (i < 3) g.fillRect(x + r + 4 * k, y - .5 * k, 34 * k - 2 * r - 8 * k, k);
+        if (i === 2) g.fillStyle = "#141514"; g.lineWidth = 1.2 * k; g.beginPath(); g.arc(x, y, i === 2 ? r : r - .6 * k, 0, TAU); i === 2 ? g.fill() : g.stroke();
+        if (i < 2) { g.beginPath(); g.moveTo(x - 2.7 * k, y + .1 * k); g.lineTo(x - .7 * k, y + 2.1 * k); g.lineTo(x + 2.9 * k, y - 2.1 * k); g.lineWidth = 1.3 * k; g.lineCap = g.lineJoin = "round"; g.stroke(); }
+      }
       rr(12 * k, 44 * k, w - 24 * k, h * .385, 5 * k); g.fillStyle = lin(44 * k, 44 * k + h * .385, "#353735", "#3f413f"); g.fill();
-      const re = this.id === "retake", names = re ? ["FADE IN", "PAN", "LEVEL", "OUTPUT"] : ["LENGTH", "SIZE", "TONE", "WIDTH"], ky = h * .755, kr = 19.5 * k;
-      names.forEach((s, i) => {
-        const x = (re ? 42 + 63 * i : 56 + 86 * i) * k, disc = (r, a, z) => { const q = g.createLinearGradient(x - r * .5, ky - r, x + r * .5, ky + r); q.addColorStop(0, a); q.addColorStop(1, z); g.fillStyle = q; g.beginPath(); g.arc(x, ky, r, 0, TAU); g.fill(); };
-        shade("rgba(0,0,0,.28)", 9 * k, 4 * k); disc(kr, "#fdfdfd", "#d3d5d5"); flat(); disc(kr * .86, "#e4e6e6", "#f3f4f4");
-        g.fillStyle = "#141514"; g.textAlign = "center"; text(s, x, ky + kr + 13 * k, 8.2, 600, .06);
+      const re = this.id === "retake", ru = root.lang === "ru", names = re ? ru ? ["Базовый", "Чёткий", "Пулемёт"] : ["Init", "Clean Repeat", "Machine Gun"] : ru ? ["Базовый", "Мягкий", "Огромный"] : ["Init", "Soft Rise", "Huge Swell"];
+      names.forEach((s, i) => {   // ready-made styles, the first one is chosen
+        const [x, y, tw, th] = this.tile(i); rr(x, y, tw, th, 6 * k); g.fillStyle = i ? "#f4f5f5" : "#1e1f1e"; g.fill(); if (i) { g.lineWidth = .8 * k; g.strokeStyle = "#b9bcbb"; g.stroke(); this.style(g, x, y, th, i, 0, 0); }
+        g.fillStyle = i ? "#141514" : "#f4f5f5"; g.textAlign = "left"; text(s, x + 11 * k, y + th * .78, 11.5, 600);
       });
-      if (re) { g.fillStyle = "#b9bcbb"; g.fillRect(270 * k, ky - 22 * k, 1, 50 * k); rr(283 * k, ky - 13 * k, 75 * k, 28 * k, 4 * k); g.fillStyle = "#2f302f"; g.fill(); g.fillStyle = "#f4f5f5"; g.textAlign = "left"; text("CAPTURE", 306 * k, ky + 1.5 * k, 8.2, 600, .05); }
+    }
+    tile(i) { const { h, k } = this.p, top = 44 * k + h * .385 + 10 * k; return [(12 + 118 * i) * k, top, 110 * k, h - 12 * k - top]; }
+    // the little drawing on a style: repeats before a word, or a swell that ends on it
+    style(g, x, y, th, s, amp, hit) {
+      const k = this.p.k, x0 = x + 11 * k, mid = y + th * .36, full = 19 * k, small = s ? "#868988" : "#d2d5d4", word = s ? "#7b7e7d" : "#fff";
+      const bar = (at, bw, bh, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x0 + at * k, mid - bh / 2, bw * k, bh, Math.min(bw * k / 2, 1.8 * k)); g.fill(); };
+      if (this.id === "retake") {
+        const n = s === 2 ? 10 : 4, st = s === 2 ? 5.4 : 13, bw = s === 2 ? 3.2 : 6;
+        for (let i = 0; i < n; i++) bar(i * st, bw, full * (s === 0 ? .62 + .1 * i : s === 2 ? .5 + .035 * i : .92) * (1 + (i === hit % n ? .35 * amp : 0)), small);
+        bar(s === 2 ? 56 : 53, 30, full, word);
+      } else {
+        const n = s === 2 ? 23 : 17; for (let i = 0; i < n; i++) { const u = (i + 1) / n; bar(i * 2.9, 1.7, Math.max(1.4 * k, full * Math.pow(u, 1.35) * (s ? 1 : .82 + .18 * Math.sin(u * 15 - amp * TAU))), small); }
+        bar(n * 2.9 + 2.5, 17, full, word);
+      }
     }
     draw() {
       const { g, d, w, h, p, id } = this; if (!p) return;
@@ -374,9 +411,7 @@
         g.fill();
       }
       g.globalAlpha = .95 * e * clamp(head * 14) * clamp((1 - head) * 14); g.fillStyle = "#fff"; g.fillRect(x0 + ww * head - .75 * k, y0 - 1, 1.5 * k, hh + 2); g.globalAlpha = 1;
-      const ky = oy + p.h * .755, kr = 19.5 * k; g.lineWidth = 1.9 * k; g.lineCap = "butt"; g.strokeStyle = "#141514";
-      (re ? [.55, .36, .62, .52] : [.82, 0, .52, .7]).forEach((a, i) => { const x = ox + (re ? 42 + 63 * i : 56 + 86 * i) * k; a += e * (re ? ((hit + i) % 2 ? -.3 : .42) * amp : .55 * Math.sin((head + i * .17) * TAU)); g.beginPath(); g.moveTo(x + Math.sin(a) * kr * .44, ky - Math.cos(a) * kr * .44); g.lineTo(x + Math.sin(a) * kr * .78, ky - Math.cos(a) * kr * .78); g.stroke(); });
-      if (re) { g.fillStyle = "#f4f5f5"; g.beginPath(); g.arc(ox + 296 * k, ky + k, 3.75 * k * (1 + .22 * amp * e), 0, TAU); g.fill(); }
+      const [tx, ty, , th] = this.tile(0); this.style(g, ox + tx, oy + ty, th, 0, re ? amp * e : head * e, hit);
     }
   }
 
@@ -391,10 +426,11 @@
       if (!m) {
         m = made[p.id] = { card:el("article", "card reveal"), art:el("div", "art"), name:el("h3"), lead:el("p", "lead"), desc:el("p", "desc"), meta:el("p", "meta") };
         const info = el("div", "info"); info.append(m.name, m.lead, m.desc, m.meta); m.card.append(m.art, info); $("#cards").append(m.card);
-        if (Object.hasOwn(mist, p.id)) new Art(m.art, p.id);
+        if (Object.hasOwn(mist, p.id)) m.live = new Art(m.art, p.id); else m.art.style.backgroundImage = "url(img/" + p.id.replace(/[^a-z0-9-]/g, "") + ".jpg)";
         watch(m.card);
       }
       const url = okUrl(p.art && p.art.url) || okUrl(p.thumb && p.thumb.url); if (!Object.hasOwn(mist, p.id) && url) m.art.style.backgroundImage = 'url("' + url + '")';
+      if (m.live && m.live.p) { m.live.panel(); m.live.draw(); }
       m.name.textContent = p.name; m.lead.textContent = t(p, "tagline"); m.desc.textContent = t(p, "description");
       m.meta.textContent = [(ru ? "Версия " : "Version ") + p.version, ...(p.formats || []).map(f => f === "App" ? (ru ? "приложение" : "app") : f), ru ? "бесплатно" : "free"].join(", ");
     }

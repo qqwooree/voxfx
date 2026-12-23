@@ -1,9 +1,9 @@
 {
   "launcher": {
-    "version": "1.4.0",
-    "notes": "Follow the author on Telegram: the link is at the bottom left.",
+    "version": "1.4.1",
+    "notes": "New pictures of the plug-ins. The picture of a new plug-in no longer stays empty.",
     "homepage": "https://qqwooree.github.io/aeth/",
-    "notes_ru": "Автор теперь на связи в Telegram: ссылка внизу слева.",
+    "notes_ru": "Новые картинки плагинов. У новинок картинка больше не остаётся пустой.",
     "author": "qqwooree",
     "author_url": "https://t.me/qqwooree"
   },
@@ -14,8 +14,8 @@
       "version": "1.0.1",
       "category": "Beats",
       "released": "2026-12-23",
-      "tagline": "A beat by link, with its key, detune and tempo.",
-      "tagline_ru": "Бит по ссылке, сразу в тон.",
+      "tagline": "The key, detune and tempo of your beat.",
+      "tagline_ru": "Тональность, детюн и темп бита.",
       "description": "Paste a YouTube link and Intake downloads the beat, finds its key, detune in cents and tempo, and tells you what to set in your autotune. Check it by ear, remove the detune in one click and drag the beat into your playlist. Files from your computer work too.",
       "changelog": "Finds the key more reliably. When two keys are close, it names the one note to listen for. Tries again by itself when a download breaks off.",
       "formats": [
@@ -33,9 +33,9 @@
       "version": "1.2.0",
       "category": "Vocal",
       "released": "2026-12-22",
-      "tagline": "Vocal stutter: I-I-I-I'm, locked to your tempo.",
-      "tagline_ru": "Повторы вокала точно в темп.",
-      "description": "Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Fade in, ping-pong pan, chorus, phone and backverb. Drag the result back into your playlist.",
+      "tagline": "Vocal stutter, locked to your tempo.",
+      "tagline_ru": "Статтер на вокале точно в темп.",
+      "description": "Capture a vocal straight from your DAW, pick a word and Retake repeats its start in time with your beat. Six ready-made styles, a second voice, a phone effect and reverse reverb. Drag the result back into your playlist.",
       "changelog": "New window that tells you what to press: four steps, clickable words, styles that play at once. The clip comes with the bar to put it on.",
       "formats": [
         "VST3",
@@ -43,7 +43,7 @@
         "App"
       ],
       "category_ru": "Вокальный плагин",
-      "description_ru": "Статтер «I-I-I-I’m» ровно в темп бита: записал фразу, выбрал слово — Retake повторит его начало. Хорус, телефон, реверб и 6 пресетов.",
+      "description_ru": "Записал фразу, выбрал слово, и Retake повторит его начало ровно в темп бита. Шесть готовых стилей, второй голос, эффект телефона и обратный реверб.",
       "changelog_ru": "Новое окно само подсказывает, что нажимать: четыре шага, слова выбираются кликом, стили сразу звучат. К клипу плагин подскажет такт, куда его положить."
     },
     {
@@ -52,9 +52,9 @@
       "version": "1.2.0",
       "category": "Vocal",
       "released": "2026-12-22",
-      "tagline": "Reverse reverb riser that breathes into the word.",
-      "tagline_ru": "Реверб, который вдыхает в слово.",
-      "description": "A reversed reverb swell that ends exactly on the first syllable. Length synced to the tempo, size, tone, width, tremolo and low cut. Works on instruments too.",
+      "tagline": "Reverse reverb before the word.",
+      "tagline_ru": "Обратный реверб перед словом.",
+      "description": "A reversed reverb that swells and ends exactly where the word begins. Length synced to the tempo, size, tone, width, pulse and low cut. Works on instruments too.",
       "changelog": "New window that tells you what to press: four steps, clickable words, styles that play at once. The clip comes with the bar to put it on.",
       "formats": [
         "VST3",
@@ -62,7 +62,7 @@
         "App"
       ],
       "category_ru": "Вокальный плагин",
-      "description_ru": "Перевёрнутый реверб, который «вдыхает» прямо в слово и заканчивается точно на нём. Длина в тактах, тремоло в темп, работает и на инструментах.",
+      "description_ru": "Звук нарастает и заканчивается ровно там, где начинается слово. Длина в тактах, пульсация в темп, шесть готовых стилей. Работает и на инструментах.",
       "changelog_ru": "Новое окно само подсказывает, что нажимать: четыре шага, слова выбираются кликом, стили сразу звучат. К клипу плагин подскажет такт, куда его положить."
     }
   ]
