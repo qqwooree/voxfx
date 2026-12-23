@@ -1,0 +1,28 @@
+name: Signature check
+# The launcher's signature code, built with the compiler of the release, against another implementation
+on:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /O2 /GL tests\signature_check.c aeth\third_party\monocypher\monocypher.c aeth\third_party\monocypher\monocypher-ed25519.c /Fe:sigcheck.exe"
+      - name: Check
+        shell: bash
+        run: |
+          python -m pip install --quiet cryptography
+          python tests/signature_check.py ./sigcheck.exe
+      - name: What Git Bash does to a key that starts with a slash
+        shell: bash
+        run: |
+          export A='/XIswnuojEZe+i6m2R8Mu2Vd+xOabCk83kEHh6qq0wc=' B='BXIswnuojEZe+i6m2R8Mu2Vd+xOabCk83kEHh6qq0wc='
+          python -c "import os; print('slash:', os.environ['A']); print('no slash:', os.environ['B'])"
+          export MSYS2_ENV_CONV_EXCL='A'
+          python -c "import os; print('slash, excluded:', os.environ['A'])"
