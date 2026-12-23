@@ -10,6 +10,8 @@
     Aeth-<version>-macOS.pkg / Aeth-<version>-Windows-Setup.exe   launcher installers
 * A plug-in whose version did not change keeps the files (URL + hash) of the
   previous catalog, so users only get an update when the version goes up.
+* A plug-in with "hold": true in the source is not released: people keep the version of the
+  previous catalog, a new plug-in stays out of it. --include-held ignores that (install test in CI).
 * sequence always grows (the launcher refuses older catalogs).
 """
 import argparse, hashlib, json, os, sys, time, urllib.request
@@ -54,6 +56,7 @@ def main():
     ap.add_argument("--base-url", required=True)
     ap.add_argument("--previous")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--include-held", action="store_true")
     a = ap.parse_args()
 
     with open(a.source, encoding="utf-8") as f:
@@ -82,8 +85,13 @@ def main():
 
     plugins = []
     for p in src["plugins"]:
-        entry = {k: p[k] for k in p}
+        entry = {k: p[k] for k in p if k != "hold"}
         old = prev_plugins.get(p["id"], {})
+        if p.get("hold") and not a.include_held:
+            if old:
+                plugins.append(old)
+            print(f"held back: {p['id']} {p['version']}, people keep {old.get('version', 'nothing')}", file=sys.stderr)
+            continue
         same_version = old.get("version") == p["version"]
         entry["packages"] = {}
         for plat in PLATFORMS:

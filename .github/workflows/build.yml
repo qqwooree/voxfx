@@ -118,7 +118,7 @@ jobs:
           open("test.key", "w").write(base64.b64encode(k.private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption())).decode())
           open("test.pub", "w").write(base64.b64encode(k.public_key().public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)).decode())
           EOF
-          python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8765 --out dist/catalog.json
+          python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8765 --include-held --out dist/catalog.json
           AETH_SIGNING_KEY="$(cat test.key)" python tools/sign_catalog.py dist/catalog.json test.pub
           (cd dist && python -m http.server 8765 --bind 127.0.0.1 > ../server.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8765/catalog.json && break; sleep 1; done
@@ -196,8 +196,9 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "push" ] && curl -sfL "https://raw.githubusercontent.com/$PUBLIC_REPO/HEAD/catalog.json" -o live.json; then
             python3 - <<'EOF' || go=true
           import json, sys
-          v = lambda d: {"aeth": d["launcher"]["version"], **{p["id"]: p["version"] for p in d["plugins"]}}
-          sys.exit(v(json.load(open("live.json"))) != v(json.load(open("catalog/plugins.json"))))
+          v = lambda d: {"aeth": d["launcher"]["version"], **{p["id"]: p["version"] for p in d["plugins"] if not p.get("hold")}}
+          live, ours = v(json.load(open("live.json"))), v(json.load(open("catalog/plugins.json")))
+          sys.exit(any(live.get(k) != x for k, x in ours.items()))
           EOF
           fi
           if [ "$go" = "true" ] && { [ "$HAS_KEY" != "true" ] || [ "$HAS_TOKEN" != "true" ]; }; then
@@ -269,6 +270,7 @@ jobs:
           d = json.load(open("catalog/plugins.json", encoding="utf-8"))
           print("Download **Aeth** below (Aeth-macOS.pkg or Aeth-Windows-Setup.exe). Plug-ins install from inside Aeth.\n")
           for p in d["plugins"]:
+              if p.get("hold"): continue
               print(f"- **{p['name']} {p['version']}** - {p.get('changelog') or p['tagline']}")
           EOF
           gh release create "$TAG" upload/* --repo "$PUBLIC_REPO" --title "Aeth update $TAG" --notes-file notes.md --latest
