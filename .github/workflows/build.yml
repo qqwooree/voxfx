@@ -123,6 +123,8 @@ jobs:
           open("test.key", "w").write(base64.b64encode(k.private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption())).decode())
           open("test.pub", "w").write(base64.b64encode(k.public_key().public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)).decode())
           EOF
+          # Git Bash on Windows would turn a random key that starts with "/" into a path
+          export MSYS2_ENV_CONV_EXCL='AETH_SIGNING_KEY;AETH_DEV_PUBLIC_KEY'
           python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8765 --include-held --out dist/catalog.json
           AETH_SIGNING_KEY="$(cat test.key)" python tools/sign_catalog.py dist/catalog.json test.pub
           (cd dist && python -m http.server 8765 --bind 127.0.0.1 > ../server.log 2>&1 &)
