@@ -22,6 +22,11 @@ on:
         description: "Publish the files of this earlier run (id from its address) instead of building"
         type: string
         default: ""
+      mac_runner:
+        description: "Mac to build on (both make universal files; try the other one when no Mac is free)"
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: read
@@ -38,7 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: ${{ inputs.mac_runner || 'macos-latest' }}
             name: macOS
           - os: windows-latest
             name: Windows
