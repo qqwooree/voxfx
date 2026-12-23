@@ -1,0 +1,34 @@
+name: Intake on Windows
+# Runs the real downloader the way the plug-in does, on real Windows
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Page or file to fetch"
+        default: "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -B build -DVOXFX_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel 4 --target IntakeTest
+      - name: Direct file
+        if: always()
+        shell: bash
+        run: build/IntakeTest_artefacts/Release/IntakeTest.exe fetch https://raw.githubusercontent.com/mdn/webaudio-examples/main/audio-analyser/viper.mp3 | cat
+      - name: Page
+        if: always()
+        shell: bash
+        env: { URL: "${{ inputs.url }}" }
+        run: build/IntakeTest_artefacts/Release/IntakeTest.exe fetch "$URL" | cat
+      - name: The same from a folder with spaces and Cyrillic letters
+        if: always()
+        shell: pwsh
+        run: |
+          $env:AETH_INTAKE_TOOLS = "$env:RUNNER_TEMP\Иван Петров\tools"
+          $env:TEMP = "$env:RUNNER_TEMP\Иван Петров\Temp"; $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force $env:TEMP, $env:AETH_INTAKE_TOOLS | Out-Null
+          build\IntakeTest_artefacts\Release\IntakeTest.exe fetch https://raw.githubusercontent.com/mdn/webaudio-examples/main/audio-analyser/viper.mp3 | Out-Host
