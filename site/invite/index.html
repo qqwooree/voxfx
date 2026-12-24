@@ -33,14 +33,17 @@ document.documentElement.lang = ru ? "ru" : "en"; if (!ru) document.title = "Inv
 let channel = null, id = "", pc = null, dc = null, live = false, over = false, tries = 0, began = 0, offered = false, asking = 0, stats = 0, last = null, rtt = 0, feed = 0, still = 0;
 const video = $("view"), steady = $("steady");
 // ---- the direct sound (player.js), with the compressed track as the fallback ----
-let audio = null, node = null, level = 1, muted = false, fast = true, got = 0, twice = false, heardWell = {}, trouble = [], direct = {};
+let audio = null, node = null, level = 1, muted = false, fast = true, got = 0, twice = false, direct = {};
 const tell = m => { if (dc && dc.readyState === "open") dc.send(JSON.stringify(m)); };
 const loud = () => { const v = muted ? 0 : level, on = fast && got > 20 && node; steady.muted = !!on || muted; steady.volume = level; if (node) node.port.postMessage({ volume: on ? v : 0 }); };
+let missed = [], pauses = [], rest = 20000, retry = 0;
 const news = ({ data }) => {
   const late = data.gaps - (direct.gaps || 0), lost = data.lost - (direct.lost || 0); direct = data; if (!live || !fast || got < 200) return; const now = performance.now();
-  for (let i = 0; i < Math.min(9, late + lost); i++) trouble.push(now); trouble = trouble.filter(x => now - x < 10000);
-  if (trouble.length > 2 && !twice) { twice = true; trouble = []; tell({ fast: 1, twice: 1 }); }        // send every piece twice
-  else if (trouble.length > 8) choose(false);                                                          // this connection cannot do it
+  for (let i = 0; i < Math.min(9, lost); i++) missed.push(now); for (let i = 0; i < late; i++) pauses.push(now);
+  missed = missed.filter(x => now - x < 10000); pauses = pauses.filter(x => now - x < 10000);
+  if (missed.length > 2 && !twice) { twice = true; tell({ fast: 1, twice: 1 }); }     // pieces get lost: send each one twice
+  // Every pause makes the player keep a little more in reserve, so a few of them are normal. When it does not help, the steadier sound takes over for a while
+  if (pauses.length > 10) { choose(false); clearTimeout(retry); retry = setTimeout(() => { if (live && !fast) choose(true); }, rest); rest = Math.min(rest * 3, 300000); }
 };
 const plug = () => new Promise(done => {       // the player is in the plug-in: hand the pieces over
   const s = new WebSocket(`ws://${location.host}/sound`); s.binaryType = "arraybuffer"; let open = false;
@@ -59,7 +62,7 @@ const prepare = async () => {
     loud();
   } catch (e) { audio = node = null; fast = false; }
 };
-const choose = on => { fast = !!(on && node); got = 0; trouble = []; twice = false; tell({ fast: fast ? 1 : 0 }); loud(); names(); };
+const choose = on => { fast = !!(on && node); got = 0; missed = []; pauses = []; tell({ fast: fast ? 1 : 0, twice: twice ? 1 : 0 }); loud(); names(); };
 const listen = c => { c.binaryType = "arraybuffer"; c.onmessage = ({ data }) => { if (!node || !fast) return; node.port.postMessage(data, [data]); if (++got === 21) loud(); }; };
 // ---- looking at the window: zoom, move, on top, full screen ----
 let zoom = 1, px = 0, py = 0, quiet = 0;
@@ -81,7 +84,12 @@ $("stage").ondblclick = e => { if (!e.target.closest("#bar")) zoom > 1 ? zoomAt(
 addEventListener("resize", place); addEventListener("keydown", wake); document.addEventListener("fullscreenchange", names);
 const say = (a, b, busy, button) => { $("title").textContent = a; $("text").textContent = b; $("wait").hidden = !busy; $("go").hidden = !button; $("go").textContent = button || ""; $("card").hidden = false; $("stage").hidden = true; };
 const ended = (a, b, button) => { over = true; clearInterval(asking); clearInterval(stats); if (pc) pc.close(); if (channel) channel.close(); channel = pc = null; live = false; video.srcObject = steady.srcObject = null; got = 0; if (document.fullscreenElement) document.exitFullscreen(); if (document.pictureInPictureElement) document.exitPictureInPicture(); loud(); say(a, b, false, button); };
-const leave = () => { live = false; got = 0; loud(); clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
+let lanes = [];             // more connections for the direct sound alone (see deliver in host.html)
+const lane = async m => {
+  const l = new RTCPeerConnection({ iceServers: Aeth.ice }), p = pc; lanes.push(l); l.ondatachannel = ev => listen(ev.channel);
+  try { await l.setRemoteDescription({ type: "offer", sdp: m.sdp }); await l.setLocalDescription(await l.createAnswer()); await Aeth.gathered(l); if (p === pc) tell({ lane: m.lane, sdp: l.localDescription.sdp }); } catch (e) { l.close(); }
+};
+const leave = () => { live = false; for (const l of lanes) l.close(); lanes = []; got = 0; loud(); clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
 const join = () => {                       // ask to be let in until the host answers
   leave(); id = Aeth.random(8); offered = false; began = performance.now(); clearInterval(asking);
   let mine = id; if (channel) channel.close();
@@ -100,7 +108,7 @@ const heard = async (m, mine) => {
   offered = true; began = performance.now(); say(t.joining, t.joiningText, true);
   const p = pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" });
   p.ontrack = ev => { (ev.track.kind === "audio" ? steady : video).srcObject = ev.streams[0]; try { ev.receiver.jitterBufferTarget = 0; } catch (e) {} };
-  p.ondatachannel = ev => { if (ev.channel.label === "sound") return listen(ev.channel); dc = ev.channel; dc.onopen = () => tell({ fast: fast ? 1 : 0, twice: twice ? 1 : 0 }); if (dc.readyState === "open") dc.onopen(); dc.onclose = () => { if (p === pc && live) again(); }; dc.onmessage = e => { try { const d = JSON.parse(e.data); if (d.end) ended(t.end, t.endText); if (d.pong) { rtt = performance.now() - d.pong; feed = d.feed || 0; } } catch (x) {} }; };
+  p.ondatachannel = ev => { if (ev.channel.label === "sound") return listen(ev.channel); dc = ev.channel; dc.onopen = () => { tell({ fast: fast ? 1 : 0, twice: twice ? 1 : 0, lanes: 1 }); }; if (dc.readyState === "open") dc.onopen(); dc.onclose = () => { if (p === pc && live) again(); }; dc.onmessage = e => { try { const d = JSON.parse(e.data); if (d.lane && p === pc && lanes.length < 3) lane(d); if (d.end) ended(t.end, t.endText); if (d.pong) { rtt = performance.now() - d.pong; feed = d.feed || 0; } } catch (x) {} }; };
   p.onconnectionstatechange = () => {
     if (p !== pc || over) return;
     if (p.connectionState === "connected") { live = true; tries = 0; clearInterval(asking); $("card").hidden = true; $("stage").hidden = false; video.play().catch(() => {}); steady.play().catch(() => { if (!fast) { muted = true; loud(); names(); } }); wake(); last = null; clearInterval(stats); stats = setInterval(measure, 1000); }
@@ -126,7 +134,7 @@ const measure = async () => {
   last = now;
 };
 $("mute").onclick = () => { muted = !muted; if (audio) audio.resume(); steady.play().catch(() => {}); loud(); names(); }; $("volume").oninput = () => { level = +$("volume").value; muted = false; loud(); names(); }; $("volume").setAttribute("aria-label", t.snd);
-$("way").onclick = async () => { await prepare(); choose(!fast); }; $("near").title = t.nearHint; $("near").onclick = () => zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), innerWidth / 2, innerHeight / 2);
+$("way").onclick = async () => { clearTimeout(retry); await prepare(); choose(!fast); }; $("near").title = t.nearHint; $("near").onclick = () => zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), innerWidth / 2, innerHeight / 2);
 $("top").textContent = t.top; $("top").title = t.topHint; $("top").hidden = inside || !document.pictureInPictureEnabled; $("full").hidden = inside; $("top").onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
 $("full").onclick = () => { if (document.fullscreenElement) return document.exitFullscreen(); const s = $("stage"); if (s.requestFullscreen) s.requestFullscreen(); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
 $("go").onclick = () => { over = false; tries = 0; prepare(); video.muted = true; video.play().catch(() => {}); steady.play().catch(() => {}); say(t.joining, t.joiningText, true); join(); };

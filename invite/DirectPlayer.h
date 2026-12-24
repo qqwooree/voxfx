@@ -130,7 +130,7 @@ public:
                 windows = 1;
             }
             count = 0;
-            margin = juce::jmax (0.003, margin - 0.00002);
+            margin = juce::jmax (0.005, margin - (gaps > 0 ? 0.00002 : 0.0002));      // learns fast while nothing went wrong
             double least = lows[0];
             for (int i = 1; i < windows; ++i) least = juce::jmin (least, lows[(size_t) i]);
             const double spare = (least - shift) / sr - margin;

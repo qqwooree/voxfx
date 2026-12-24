@@ -58,12 +58,32 @@ const show = () => {
 };
 const finish = why => {
   if (over) return; over = true; worker.terminate();
-  for (const f of friends.values()) { try { if (why !== "left" && why !== "replaced") f.dc.send(JSON.stringify({ end: 1 })); } catch (e) {} if (why === "left") f.pc.close(); else setTimeout(() => f.pc.close(), 300); }
+  for (const f of friends.values()) { try { if (why !== "left" && why !== "replaced") f.dc.send(JSON.stringify({ end: 1 })); } catch (e) {} const close = () => { for (const x of [f, ...f.lanes]) x.pc.close(); }; if (why === "left") close(); else setTimeout(close, 300); }
   if (media) media.getTracks().forEach(x => x.stop()); if (channel) setTimeout(() => channel.close(), 300); if (context) context.close();
   document.title = "Invite"; $("dot").classList.remove("on"); $("title").textContent = why === "replaced" ? t.replaced : why === "bad" ? "Invite" : t.ended; $("text").textContent = why === "replaced" ? t.replacedText : why === "bad" ? t.bad : t.endedText;
   for (const id of ["linkRow", "view", "info", "stop", "mode", "pick", "warn"]) $(id).hidden = true;
 };
-const deliver = b => { for (const f of friends.values()) if (f.fast) { const c = f.sound; if (c.readyState !== "open" || c.bufferedAmount > 24000) continue; c.send(b); if (f.twice) { if (f.last) c.send(f.last); f.last = b; } } };
+// A lost packet makes the browser slow the whole connection down for a while, and the sound would queue up behind it. So the pieces
+// are spread over a few connections: each goes where the queue is shortest, and its second copy takes another way.
+const deliver = b => {
+  for (const f of friends.values()) if (f.fast && !f.opening) {          // until all ways are open, the compressed track plays
+    const free = [f.sound, ...f.lanes.map(l => l.sound)].filter(c => c.readyState === "open").sort((x, y) => x.bufferedAmount - y.bufferedAmount), most = free.length > 1 ? 5000 : 24000;
+    if (free.length && free[0].bufferedAmount <= most) free[0].send(b);
+    if (f.twice) { const c = free[1] || free[0]; if (f.last && c && c.bufferedAmount <= most) c.send(f.last); f.last = b; }
+  }
+};
+const moreLanes = async f => {
+  if (f.lanes.length) return; f.opening = true; Aeth.wait(5000, () => f.opening = false);
+  await Promise.all([1, 2, 3].map(async n => {
+    const pc = new RTCPeerConnection({ iceServers: Aeth.ice }), l = { pc, sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0 }) }; f.lanes.push(l);
+    try {
+      const open = new Promise(r => { l.sound.onopen = r; Aeth.wait(5000, r); }), answer = new Promise(r => { l.answer = r; Aeth.wait(8000, () => r("")); });
+      await pc.setLocalDescription(await pc.createOffer()); await Aeth.gathered(pc); f.dc.send(JSON.stringify({ lane: n, sdp: pc.localDescription.sdp }));
+      const sdp = await answer; if (!sdp) return pc.close(); await pc.setRemoteDescription({ type: "answer", sdp }); await open;
+    } catch (e) { pc.close(); }       // fewer ways are fine
+  }));
+  f.opening = false;
+};
 worker.onmessage = ({ data }) => {
   if (data instanceof ArrayBuffer) return deliver(data);
   Aeth.tick();
@@ -90,17 +110,17 @@ const tune = async f => {
   }
 };
 const ways = () => worker.postMessage({ direct: [...friends.values()].some(f => f.fast) });
-const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); ways(); show(); };
+const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); for (const l of f.lanes) l.pc.close(); ways(); show(); };
 const meet = async id => {
   if (friends.has(id)) { const f = friends.get(id); if (f.offer) channel.send(id, f.offer); return; }
   if (friends.size >= maxFriends) { channel.send(id, { t: "full" }); return; }
-  const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, dc: pc.createDataChannel("talk"), sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0, priority: "high" }) }; f.sound.binaryType = "arraybuffer"; friends.set(id, f);
+  const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, lanes: [], dc: pc.createDataChannel("talk"), sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0, priority: "high" }) }; f.sound.binaryType = "arraybuffer"; friends.set(id, f);
   /* two streams: the picture must not wait for the sound */ pc.addTrack(context.track, new MediaStream([context.track])); f.video = pc.addTrack(media.getVideoTracks()[0], new MediaStream([media.getVideoTracks()[0]]));
   try {   // H.264 first: most computers encode it in hardware, FL keeps the processor for itself
     const v = pc.getTransceivers().find(x => x.sender === f.video), all = RTCRtpSender.getCapabilities("video").codecs, rank = c => /h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3;
     v.setCodecPreferences([...all].sort((a, b) => rank(a) - rank(b)));
   } catch (e) {}
-  f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if ("fast" in m) { f.fast = !!m.fast; f.twice = !!m.twice; ways(); } if (m.bye) drop(id); } catch (e) {} };
+  f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if (m.lanes) moreLanes(f); if (m.lane && f.lanes[m.lane - 1]) f.lanes[m.lane - 1].answer(m.sdp); if ("fast" in m) { f.fast = !!m.fast; f.twice = !!m.twice; ways(); } if (m.bye) drop(id); } catch (e) {} };
   const calm = Aeth.wait(30000, () => f.on || drop(id));
   pc.onconnectionstatechange = () => { f.on = pc.connectionState === "connected"; if (f.on) { calm(); f.offer = null; tune(f); } if (pc.connectionState === "failed") drop(id); if (pc.connectionState === "disconnected") Aeth.wait(8000, () => pc.connectionState === "disconnected" && drop(id)); show(); };
   await pc.setLocalDescription(await pc.createOffer()); await Aeth.gathered(pc); if (friends.get(id) !== f) return;

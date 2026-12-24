@@ -33,6 +33,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".woff2": "font/
     console.log("errors:", errors, "messages:", sniffed.length); await host.screenshot({ path: path.join(dir, "host_bad.png") }); throw e;
   } console.log("      connected after", Date.now() - t0, "ms");
   await sleep(6000); await wall.bringToFront(); await sleep(500);
+  for (let i = 0; i < 40 && !(await friend.evaluate(() => got > 20)); i++) await sleep(250);
+  check(await host.evaluate(() => { const f = [...friends.values()][0]; return f.lanes.length === 3 && f.lanes.every(l => l.sound.readyState === "open") && !f.opening; }), "the direct sound has four ways to go");
   const size = await host.evaluate(() => { const v = document.getElementById("view"); return v.videoWidth + "x" + v.videoHeight; }); check(size === "1280x720", "the picture is taken as it is, not stretched or cut: " + size);
   const before = await host.evaluate(() => ({ ...player }));
   const got = await friend.evaluate(async top => {

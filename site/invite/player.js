@@ -70,7 +70,7 @@ class Direct extends AudioWorkletProcessor {
     if (this.count > sampleRate / 2) {
       this.lows.push(this.low); this.highs.push(this.high); if (this.lows.length > 40) { this.lows.shift(); this.highs.shift(); } this.low = Infinity; this.high = -Infinity;
       // Even the earliest pieces wait longer than before: not the network but this sound card stood still. What was before no longer counts.
-      if (this.highs.length > 2 && Math.min(...this.highs.slice(-2)) > Math.max(...this.highs.slice(0, -2)) + .012 * sr) { this.lows = this.lows.slice(-1); this.highs = this.highs.slice(-1); } this.count = 0; this.margin = Math.max(.003, this.margin - .00002);
+      if (this.highs.length > 2 && Math.min(...this.highs.slice(-2)) > Math.max(...this.highs.slice(0, -2)) + .012 * sr) { this.lows = this.lows.slice(-1); this.highs = this.highs.slice(-1); } this.count = 0; this.margin = Math.max(.005, this.margin - (this.gaps ? .00002 : .0002));
       const spare = (Math.min(...this.lows) - this.shift) / sr - this.margin;
       this.trim = Math.max(-.002, Math.min(this.started < sampleRate * 15 ? .004 : .002, spare * .15));
       if (spare > .012) this.skip(Math.floor((spare - .002) * sr));
