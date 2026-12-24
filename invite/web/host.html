@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invite</title><link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Head;font-weight:800;src:url(/head.ttf)}@font-face{font-family:Text;font-weight:500;src:url(/text.ttf)}@font-face{font-family:Text;font-weight:600;src:url(/bold.ttf)}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:500 16px/1.5 Text,system-ui,sans-serif;color:#141514;background:#dedfdf url(/mist.jpg) 50% 0/cover fixed;min-height:100vh;display:grid;place-items:center;padding:28px 18px}
+main{width:min(720px,100%);background:#f1f2f2ee;border:1px solid #c3c6c5;border-radius:22px;padding:34px 36px 30px;box-shadow:0 24px 70px #0002}
+.name{font:800 19px Head;display:flex;align-items:center;gap:10px}.dot{width:10px;height:10px;border-radius:50%;background:#b9bcbb;transition:.3s}.dot.on{background:#d9382c;box-shadow:0 0 0 5px #d9382c22}
+h1,p{text-wrap:pretty}h1{font:800 34px/1.12 Head;letter-spacing:-.02em;margin:22px 0 8px}p{color:#4b4e4d}.warn{background:#fff;border:1.5px solid #141514;border-radius:13px;padding:13px 16px;margin-top:16px;color:#141514}
+button{font:600 16px Text,system-ui,sans-serif;border-radius:12px;border:1.5px solid #c3c6c5;background:#fff8;color:#141514;padding:12px 20px;cursor:pointer;transition:.15s}button:hover{border-color:#141514}
+button.main{background:#1c1d1c;color:#f4f5f5;border-color:#1c1d1c;padding:15px 26px;font-size:17px}button.main:hover{background:#333}button:focus-visible{outline:3px solid #14151455;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;align-items:center}.link{display:flex;gap:10px;margin-top:20px}.link input{flex:1;min-width:0;font:500 15px Text;padding:12px 14px;border-radius:12px;border:1.5px solid #c3c6c5;background:#fff;color:#141514}
+video{width:100%;border-radius:12px;background:#232524;margin-top:22px;display:block;aspect-ratio:16/9;object-fit:contain}
+.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:16px}.info div{background:#fff9;border:1px solid #ced1d0;border-radius:12px;padding:10px 14px;font-size:13.5px;color:#555857}.info b{display:block;font:800 21px/1.25 Head;color:#141514}
+.bar{height:6px;border-radius:3px;background:#0001;margin-top:9px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#1c1d1c}
+.seg{display:inline-flex;background:#0000000f;border-radius:12px;padding:4px}.seg button{border:0;background:none;padding:8px 15px;font-size:14.5px}.seg button.on{background:#1c1d1c;color:#f4f5f5}
+@media(max-width:560px){main{padding:26px 20px}.info{grid-template-columns:1fr}.link{flex-wrap:wrap}}
+</style></head><body><main>
+<div class="name"><span class="dot" id="dot"></span>Invite</div>
+<h1 id="title"></h1><p id="text"></p>
+<p class="warn" id="warn" hidden></p>
+<div class="link" id="linkRow" hidden><input id="link" readonly aria-label="link"><button class="main" id="copy"></button></div>
+<video id="view" muted autoplay playsinline hidden></video>
+<div class="info" id="info" hidden><div><span id="i1"></span><b id="watching">0</b></div><div><span id="i2"></span><b id="sound">…</b><div class="bar" style="padding:0;border:0;border-radius:3px"><i id="meter"></i></div></div><div><span id="i3"></span><b id="delay">…</b></div></div>
+<div class="row"><button class="main" id="pick"></button><span class="seg" id="mode" hidden><button id="sharp"></button><button id="smooth"></button></span><button id="stop" hidden></button></div>
+</main><script src="/link.js"></script><script>
+"use strict";
+const $ = id => document.getElementById(id), token = location.hash.slice(1), page = Aeth.random(8), maxFriends = 3;
+const words = {
+  ru: { ready:"Выбери окно FL Studio", readyText:"Друг увидит только то окно, которое ты выберешь. Звук плагин возьмёт сам.", pick:"Выбрать окно", other:"Другое окно", live:"Показ идёт", waiting:"Отправь ссылку другу. Он откроет её в браузере, ставить ничего не нужно.",
+    seen:"Друг видит окно и слышит звук. Эту вкладку не закрывай, а FL не сворачивай.", copy:"Скопировать ссылку", copied:"Скопировано", stop:"Закончить показ", watching:"Смотрят", sound:"Звук из FL", delay:"Задержка", sharp:"Чётче", smooth:"Плавнее", none:"тишина", playing:"идёт", nothing:"не приходит",
+    screen:"Ты показываешь весь экран: друг увидит и переписку, и уведомления. Лучше нажми «Другое окно» и выбери только FL Studio.", tab:"Ты показываешь вкладку браузера, а не FL Studio. Нажми «Другое окно» и выбери FL во вкладке «Окно».", ended:"Показ закончен", endedText:"Ссылка больше не работает. Чтобы показать снова, нажми «Пригласить» в плагине. Эту вкладку можно закрыть.",
+    replaced:"Показ открыт в другой вкладке", replacedText:"Эту вкладку можно закрыть.", noWindow:"Окно не выбрано. Нажми кнопку ещё раз и выбери FL Studio.", denied:"Браузер не дал показать окно. На Mac разреши ему запись экрана: Системные настройки, Конфиденциальность и безопасность, Запись экрана.", failed:"Браузер не смог показать это окно. Разверни его, если оно свёрнуто, и попробуй ещё раз.", old:"Этот браузер не умеет показывать окно. Открой адрес этой страницы в Chrome, Edge или Яндекс Браузере.", relay:"Не получается связаться с сервером приглашений. Проверь интернет или выключи VPN.", full:"Уже смотрят трое, больше пока нельзя.", nosound:"Звук из FL не приходит. Плагин должен стоять на мастере и быть включён.", bad:"Открой эту страницу кнопкой «Пригласить» в плагине.", ms:" мс" },
+  en: { ready:"Choose the FL Studio window", readyText:"Your friend sees only the window you choose. The plug-in takes care of the sound.", pick:"Choose a window", other:"Another window", live:"You are live", waiting:"Send the link to your friend. It opens in a browser, nothing to install.",
+    seen:"Your friend sees the window and hears the sound. Keep this tab open and FL Studio not minimised.", copy:"Copy the link", copied:"Copied", stop:"End the show", watching:"Watching", sound:"Sound from FL", delay:"Delay", sharp:"Sharper", smooth:"Smoother", none:"silence", playing:"playing", nothing:"not arriving",
+    screen:"You are showing the whole screen: your friend also sees chats and notifications. Better press “Another window” and choose only FL Studio.", tab:"You are showing a browser tab, not FL Studio. Press “Another window” and choose FL under “Window”.", ended:"The show is over", endedText:"The link no longer works. To show again, press “Invite” in the plug-in. You can close this tab.",
+    replaced:"The show is open in another tab", replacedText:"You can close this one.", noWindow:"No window chosen. Press the button again and choose FL Studio.", denied:"The browser was not allowed to show the window. On a Mac, allow it under System Settings, Privacy & Security, Screen Recording.", failed:"The browser could not show this window. If it is minimised, open it and try again.", old:"This browser cannot show a window. Open the address of this page in Chrome or Edge.", relay:"The invitation server cannot be reached. Check the internet or switch off the VPN.", full:"Three people are watching already, that is the limit for now.", nosound:"No sound arrives from FL. The plug-in must be on the master and switched on.", bad:"Open this page with the “Invite” button in the plug-in.", ms:" ms" } };
+let t = navigator.language.startsWith("ru") ? words.ru : words.en, secret = "", rate = 48000, channel = null, context = null, media = null, over = false, mode = "detail", problem = "", heard = 0, player = {}, blocks = 0, blocksAt = performance.now(), note = "";
+const friends = new Map(), worker = new Worker("/feed.js");
+
+let width = 0;
+const show = () => {
+  if (over) return;
+  const wide = media && media.getVideoTracks()[0].getSettings().width || 0; if (wide !== width) { width = wide; for (const f of friends.values()) tune(f); }   // the window was resized
+  const live = !!media, n = [...friends.values()].filter(f => f.on).length;
+  $("title").textContent = live ? t.live : t.ready; $("text").textContent = live ? n ? t.seen : t.waiting : t.readyText; $("dot").classList.toggle("on", live);
+  $("pick").textContent = live ? t.other : t.pick; $("pick").classList.toggle("main", !live); $("copy").textContent = t.copy; $("stop").textContent = t.stop; $("sharp").textContent = t.sharp; $("smooth").textContent = t.smooth;
+  $("i1").textContent = t.watching; $("i2").textContent = t.sound; $("i3").textContent = t.delay; $("watching").textContent = n;
+  for (const id of ["linkRow", "view", "info", "stop", "mode"]) $(id).hidden = !live;
+  $("sharp").className = mode === "detail" ? "on" : ""; $("smooth").className = mode === "motion" ? "on" : "";
+  const stalled = live && performance.now() - blocksAt > 3000, noRelay = live && channel && !channel.ready && performance.now() - channel.since > 10000 && !n;
+  const surface = live && media.getVideoTracks()[0].getSettings().displaySurface;
+  const warn = noRelay ? t.relay : surface === "monitor" ? t.screen : surface === "browser" ? t.tab : stalled ? t.nosound : note;
+  $("warn").textContent = warn; $("warn").hidden = !warn; problem = noRelay ? "relay" : "";
+  $("sound").textContent = stalled ? t.nothing : performance.now() - heard < 1500 ? t.playing : t.none;
+  const slow = Math.max(0, ...[...friends.values()].filter(f => f.on).map(f => f.delay || 0)); $("delay").textContent = slow ? "≈ " + Math.round(slow / 10) * 10 + t.ms : "…";
+  worker.postMessage({ state: { live, watching: n, problem } });
+};
+const finish = why => {
+  if (over) return; over = true; worker.terminate();
+  for (const f of friends.values()) { try { if (why !== "left" && why !== "replaced") f.dc.send(JSON.stringify({ end: 1 })); } catch (e) {} if (why === "left") f.pc.close(); else setTimeout(() => f.pc.close(), 300); }
+  if (media) media.getTracks().forEach(x => x.stop()); if (channel) setTimeout(() => channel.close(), 300); if (context) context.close();
+  document.title = "Invite"; $("dot").classList.remove("on"); $("title").textContent = why === "replaced" ? t.replaced : why === "bad" ? "Invite" : t.ended; $("text").textContent = why === "replaced" ? t.replacedText : why === "bad" ? t.bad : t.endedText;
+  for (const id of ["linkRow", "view", "info", "stop", "mode", "pick", "warn"]) $(id).hidden = true;
+};
+worker.onmessage = ({ data }) => {
+  Aeth.tick();
+  if (data.end) return finish(data.end);
+  const s = data.state; t = s.ru ? words.ru : words.en; document.documentElement.lang = s.ru ? "ru" : "en"; secret = s.secret; if (s.rate) rate = s.rate; if (s.blocks !== blocks) { blocks = s.blocks; blocksAt = performance.now(); }
+  $("link").value = s.link; show();
+};
+
+let soundReady = null;
+const startSound = () => soundReady || (soundReady = openSound());
+const openSound = async () => {
+  context = new AudioContext({ sampleRate: rate, latencyHint: "interactive" }); await context.audioWorklet.addModule("/worklet.js");
+  const node = new AudioWorkletNode(context, "feed", { numberOfInputs: 0, outputChannelCount: [2] }), out = context.createMediaStreamDestination(), pipe = new MessageChannel(); out.channelCount = 2; node.connect(out);
+  node.port.postMessage({ port: pipe.port1 }, [pipe.port1]); worker.postMessage({ port: pipe.port2 }, [pipe.port2]);
+  node.port.onmessage = ({ data }) => { player = data; if (data.peak > .0005) heard = performance.now(); $("meter").style.width = Math.min(100, Math.max(0, 100 + 20 * Math.log10(data.peak + 1e-6) * 1.8)) + "%"; };
+  context.track = out.stream.getAudioTracks()[0]; context.track.contentHint = "music"; await context.resume();
+};
+const tune = async f => {
+  for (const s of f.pc.getSenders()) {
+    if (!s.track) continue; const p = s.getParameters(); if (!p.encodings || !p.encodings.length) continue;
+    if (s.track.kind === "audio") Object.assign(p.encodings[0], { maxBitrate: 320000, priority: "high", networkPriority: "high" });
+    else { Object.assign(p.encodings[0], { maxBitrate: 7000000, maxFramerate: 30, scaleResolutionDownBy: Math.max(1, (s.track.getSettings().width || 0) / 1920) }); p.degradationPreference = mode === "detail" ? "maintain-resolution" : "balanced"; }
+    try { await s.setParameters(p); } catch (e) {}
+  }
+};
+const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); show(); };
+const meet = async id => {
+  if (friends.has(id)) { const f = friends.get(id); if (f.offer) channel.send(id, f.offer); return; }
+  if (friends.size >= maxFriends) { channel.send(id, { t: "full" }); return; }
+  const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, dc: pc.createDataChannel("talk") }; friends.set(id, f);
+  const stream = new MediaStream([context.track, media.getVideoTracks()[0]]); pc.addTrack(context.track, stream); f.video = pc.addTrack(media.getVideoTracks()[0], stream);
+  try {   // H.264 first: most computers encode it in hardware, FL keeps the processor for itself
+    const v = pc.getTransceivers().find(x => x.sender === f.video), all = RTCRtpSender.getCapabilities("video").codecs, rank = c => /h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3;
+    v.setCodecPreferences([...all].sort((a, b) => rank(a) - rank(b)));
+  } catch (e) {}
+  f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if (m.bye) drop(id); } catch (e) {} };
+  const calm = Aeth.wait(30000, () => f.on || drop(id));
+  pc.onconnectionstatechange = () => { f.on = pc.connectionState === "connected"; if (f.on) { calm(); f.offer = null; tune(f); } if (pc.connectionState === "failed") drop(id); if (pc.connectionState === "disconnected") Aeth.wait(8000, () => pc.connectionState === "disconnected" && drop(id)); show(); };
+  await pc.setLocalDescription(await pc.createOffer()); await Aeth.gathered(pc); if (friends.get(id) !== f) return;
+  f.offer = { t: "offer", sdp: Aeth.music(pc.localDescription.sdp) }; channel.send(id, f.offer);
+};
+const heardFrom = async m => {
+  if (over || !media || typeof m.from !== "string") return;
+  if (m.t === "join") return meet(m.from);
+  const f = friends.get(m.from);
+  if (m.t === "answer" && f && f.pc.signalingState === "have-local-offer") try { await f.pc.setRemoteDescription({ type: "answer", sdp: Aeth.music(m.sdp).replace(/(a=fmtp:\d+ (?!.*opus)[^\r\n]*(?:profile-level-id|profile-id)[^\r\n]*)/g, "$1;x-google-start-bitrate=2500") }); } catch (e) { console.warn(e); drop(m.from); }
+};
+$("pick").onclick = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { note = t.old; return show(); }
+  let got;
+  try {
+    startSound();      // needs the click, too
+    got = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window", frameRate: { ideal: 30, max: 30 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "exclude" });
+  } catch (e) { note = e.name !== "NotAllowedError" ? t.failed : /system/i.test(e.message) ? t.denied : t.noWindow; console.warn(e.name, e.message); return show(); }
+  note = ""; await startSound(); const track = got.getVideoTracks()[0], old = media; track.contentHint = mode; media = got; $("view").srcObject = got;
+  track.onended = () => { if (media === got) finish("ended"), bye("stop"); };
+  for (const f of friends.values()) f.video.replaceTrack(track); if (old) old.getTracks().forEach(x => { x.onended = null; x.stop(); });
+  if (!channel) { channel = await Aeth.Channel.open(secret, "host", heardFrom, show); channel.since = performance.now(); }
+  show();
+};
+const bye = how => { try { fetch("/state", { method: "POST", keepalive: true, headers: { "X-Aeth": token }, body: JSON.stringify({ page, [how]: true }) }); } catch (e) {} };
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("link").value); } catch (e) { $("link").select(); document.execCommand("copy"); } $("copy").textContent = t.copied; setTimeout(() => $("copy").textContent = t.copy, 1800); };
+$("stop").onclick = () => { finish("ended"); bye("stop"); };
+$("sharp").onclick = $("smooth").onclick = ev => { mode = ev.target.id === "sharp" ? "detail" : "motion"; media.getVideoTracks()[0].contentHint = mode; for (const f of friends.values()) tune(f); show(); };
+addEventListener("pagehide", () => { if (!over) { finish("left"); bye("left"); } });
+if (token) { worker.postMessage({ start: { token, page } }); show(); } else finish("bad");
+</script></body></html>

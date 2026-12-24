@@ -64,6 +64,26 @@
       "category_ru": "Вокальный плагин",
       "description_ru": "Звук нарастает и заканчивается ровно там, где начинается слово. Длина в тактах, пульсация в темп, шесть готовых стилей. Работает и на инструментах.",
       "changelog_ru": "Новое окно само подсказывает, что нажимать: четыре шага, слова выбираются кликом, стили сразу звучат. К клипу плагин подскажет такт, куда его положить."
+    },
+    {
+      "id": "invite",
+      "name": "Invite",
+      "version": "0.1.0",
+      "hold": true,
+      "category": "Together",
+      "category_ru": "Работа вдвоём",
+      "released": "2026-12-24",
+      "tagline": "Your FL in a friend's browser.",
+      "tagline_ru": "Твой FL в браузере у друга.",
+      "description": "Put Invite on the master, press the button and send the link. Your friend sees the FL Studio window and hears the master in a browser, with nothing to install.",
+      "description_ru": "Поставь Invite на мастер, нажми кнопку и отправь ссылку. Друг увидит окно FL Studio и услышит мастер в браузере, ставить ему ничего не нужно.",
+      "changelog": "First version.",
+      "changelog_ru": "Первая версия.",
+      "formats": [
+        "VST3",
+        "AU",
+        "App"
+      ]
     }
   ]
 }

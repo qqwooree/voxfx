@@ -155,6 +155,21 @@ unset(AETH_EXTRA_LIBS)
 unset(AETH_NEEDS_HTTPS)
 unset(AETH_READS_MP3)
 
+# Invite: its pages travel inside the plug-in; link.js is shared with the friend's page on the site
+juce_add_binary_data(InviteData
+    HEADER_NAME InvitePages.h
+    NAMESPACE InvitePages
+    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js site/invite/link.js)
+set_target_properties(InviteData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+set(INVITE_SOURCES
+    invite/LocalServer.cpp
+    invite/InviteProcessor.cpp
+    invite/InviteEditor.cpp)
+set(AETH_EXTRA_LIBS InviteData)
+voxfx_add_plugin(Invite "Invite" Invt ${INVITE_SOURCES})
+target_include_directories(Invite PRIVATE invite)
+unset(AETH_EXTRA_LIBS)
+
 # --- Aeth: launcher that installs / updates the plug-ins from the signed online catalog ---
 option(AETH_DEV "Developer build of Aeth: allows a local test catalog via AETH_CATALOG_URL" OFF)
 
@@ -238,6 +253,16 @@ if(VOXFX_BUILD_TESTS)
     endif()
     target_compile_definitions(VoxFXTest PRIVATE VOXFX_TESTS=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_FLAC=1)
     target_link_libraries(VoxFXTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+        PUBLIC juce::juce_recommended_config_flags)
+
+    juce_add_console_app(InviteTest PRODUCT_NAME "InviteTest")
+    target_sources(InviteTest PRIVATE tests/InviteTest.cpp ${INVITE_SOURCES} ${VOXFX_SHARED_SOURCES})
+    target_include_directories(InviteTest PRIVATE invite shared aeth)
+    if(MSVC)
+        target_compile_options(InviteTest PRIVATE /utf-8)
+    endif()
+    target_compile_definitions(InviteTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(InviteTest PRIVATE InviteData VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 
     # beat analysis on the command line, see tests/beat_check.py
