@@ -166,7 +166,7 @@ void InviteEditor::updateState()
         opening { { "Look at your browser", "Загляни в браузер" }, { "A page is opening there. Choose the FL Studio window on it", "Там открывается страница. Выбери на ней окно FL Studio" } },
         choosing { { "Choose the FL Studio window", "Выбери окно FL Studio" }, { "On the page in your browser. Your friend sees only that window", "На странице в браузере. Друг увидит только это окно" } },
         waiting { { "Send the link to your friend", "Отправь ссылку другу" }, { "Press \"Copy the link\" and send it, for example on Telegram", "Нажми «Скопировать ссылку» и отправь, например в Telegram" } },
-        watched { { "Your friend is watching", "Друг смотрит" }, { "Keep the page in the browser open and %HOST not minimised", "Страницу в браузере не закрывай, а %HOST не сворачивай" } },
+        watched { { "Your friend is watching", "Друг смотрит" }, { "Keep the browser page open, and don't minimise the window you show", "Страницу в браузере не закрывай, а окно, которое показываешь, не сворачивай" } },
         lost { { "The page in the browser is closed", "Страница в браузере закрыта" }, { "The show has stopped. Open the page again: the link stays the same", "Показ остановлен. Открой страницу снова: ссылка останется прежней" } },
         port { { "That did not work", "Не получилось" }, { "Something blocks the connection to the browser. An antivirus may be in the way", "Что-то мешает связаться с браузером. Проверь антивирус" } },
         relay { { "No connection to your friend", "Нет связи с другом" }, { "The invitation server cannot be reached. Check the internet or switch off the VPN", "Сервер приглашений недоступен. Проверь интернет или выключи VPN" } },
