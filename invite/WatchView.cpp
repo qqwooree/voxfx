@@ -21,7 +21,7 @@ static juce::WebBrowserComponent::Options options()
 
 struct OnlyOurPage : juce::WebBrowserComponent
 {
-    explicit OnlyOurPage (const juce::String& address) : WebBrowserComponent (options()), home (address.upToFirstOccurrenceOf ("#", false, false)) { goToURL (address); }
+    explicit OnlyOurPage (const juce::String& address) : WebBrowserComponent (options()), home (address.upToFirstOccurrenceOf ("?", false, false)) { goToURL (address); }
     bool pageAboutToLoad (const juce::String& url) override { return url.startsWith (home) || url == "about:blank"; }
     void newWindowAttemptingToLoad (const juce::String&) override {}
     const juce::String home;

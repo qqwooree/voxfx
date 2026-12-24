@@ -79,7 +79,8 @@ juce::String InviteProcessor::getWatchAddress() const
 {
     const juce::ScopedLock sl (lock);
     if (watchSecret.isEmpty()) return {};
-    return "http://127.0.0.1:" + juce::String (server.getPort()) + "/aeth/invite/#" + watchSecret + "." + server.getToken() + (VoxSettings::russian() ? ".ru" : ".en");
+    // not behind a '#': JUCE's web view on the Mac turns it into %23. The address never leaves this computer.
+    return "http://127.0.0.1:" + juce::String (server.getPort()) + "/aeth/invite/?" + watchSecret + "." + server.getToken() + (VoxSettings::russian() ? ".ru" : ".en");
 }
 
 juce::String InviteProcessor::getWatchedLink() const

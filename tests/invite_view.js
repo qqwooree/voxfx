@@ -18,7 +18,7 @@ const until = async (what, test, seconds) => { for (let i = 0; i < seconds * 5; 
     check(await host.textContent("#watching") === "1", "the user sees the friend");
   } catch (e) { check(false, e.message); }
   fs.writeFileSync(path.join(dir, "two", "quit_watch"), ""); const code = await gone;
-  console.log(b.replace(/#\S+/g, "#…").split("\n").filter((x, i, l) => !/VIEW live/.test(x) || i > l.length - 7).join("\n"));
+  console.log(b.replace(/[#?]\S+/g, "?…").split("\n").filter((x, i, l) => !/VIEW live/.test(x) || i > l.length - 7).join("\n"));
   check(code === 0, "the web view has all it needs"); check(/VIEW live 1280x720/.test(b), "the picture arrives in the plug-in");
   const raw = fs.readFileSync(path.join(dir, "two", "watch.f32")), f = new Float32Array(raw.buffer, raw.byteOffset, raw.length >> 2), sr = 44100, n = 4410;
   const amp = (ch, fr, i) => { let p = 0, q = 0; for (let k = 0; k < n; k++) { const w = 2 * Math.PI * fr * k / sr, h = .5 - .5 * Math.cos(2 * Math.PI * k / n), v = f[2 * (i + k) + ch] || 0; p += v * Math.cos(w) * h; q += v * Math.sin(w) * h; } return 4 * Math.hypot(p, q) / n; };
