@@ -4,6 +4,32 @@
 
 #if JUCE_WEB_BROWSER
 #include <juce_gui_extra/juce_gui_extra.h>
+#if JUCE_WINDOWS
+ #define NOMINMAX
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+#endif
+
+// Browsers hold a moving picture back to make it look smooth, up to a tenth of a second when much of the window changes at once.
+// Ours is to show every picture the moment it is there. Only WebView2 can be told so, and only while it is being created: through
+// a variable that belongs to the whole DAW, so it is put back at once and other plug-ins never see it.
+struct AtOnce
+{
+   #if JUCE_WINDOWS
+    AtOnce()
+    {
+        std::vector<wchar_t> b (32768);
+        const auto n = GetEnvironmentVariableW (name, b.data(), (DWORD) b.size());
+        had = n > 0 && n < b.size();
+        if (had) before = b.data();
+        SetEnvironmentVariableW (name, (had ? before + L" " : std::wstring()).append (L"--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/").c_str());
+    }
+    ~AtOnce() { SetEnvironmentVariableW (name, had ? before.c_str() : nullptr); }
+    static constexpr const wchar_t* name = L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+    std::wstring before;
+    bool had = false;
+   #endif
+};
 
 static juce::WebBrowserComponent::Options options()
 {
@@ -14,7 +40,7 @@ static juce::WebBrowserComponent::Options options()
     o = o.withBackend (Options::Backend::webview2)
          .withWinWebView2Options (Options::WinWebView2{}.withStatusBarDisabled()
                                                         .withBackgroundColour (juce::Colour (0xffd3d5d4))
-                                                        .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("AethInvite")));
+                                                        .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("AethInviteView")));
    #endif
     return o;
 }
@@ -27,11 +53,13 @@ struct OnlyOurPage : juce::WebBrowserComponent
     const juce::String home;
 };
 
-bool WatchView::isAvailable() { return juce::WebBrowserComponent::areOptionsSupported (options()); }
+bool WatchView::isAvailable() { [[maybe_unused]] AtOnce now; return juce::WebBrowserComponent::areOptionsSupported (options()); }
 WatchView::WatchView (const juce::String& address)
 {
-    if (isAvailable()) view = std::make_unique<OnlyOurPage> (address);
-    if (view != nullptr) addAndMakeVisible (*view);
+    if (! isAvailable()) return;
+    [[maybe_unused]] AtOnce now;
+    view = std::make_unique<OnlyOurPage> (address);
+    addAndMakeVisible (*view);
 }
 #else
 bool WatchView::isAvailable() { return false; }

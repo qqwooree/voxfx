@@ -1,0 +1,22 @@
+name: Picture delay
+# How late does a friend see a real window on Windows, and what makes it late? Started by hand, builds nothing.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "resolution: $_" }
+          mkdir m | Out-Null
+          npm install --silent --no-save --prefix m playwright-core@1.49.1
+          $env:NODE_PATH = "$PWD/m/node_modules"; $env:PW_CHANNEL = "chrome"
+          Write-Host "== as is"; node tests/picture_delay.js now motion vp8
+          $env:FRIEND_FLAGS = "--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/"
+          Write-Host "== friend shows at once"; node tests/picture_delay.js now motion vp8 h265
+          exit 0

@@ -120,11 +120,13 @@ const heard = async (m, mine) => {
     if (p === pc && channel) channel.send("host", { t: "answer", from: mine, sdp: Aeth.music(p.localDescription.sdp) });
   } catch (e) { console.warn(e); again(); }
 };
-const report = () => { if (inside && node) node.port.postMessage({ view: `live ${video.videoWidth}x${video.videoHeight} at ${video.currentTime.toFixed(0)} s, sound pieces ${got}, ${$("stats").textContent}` }); };
+const report = () => { if (inside && node) node.port.postMessage({ view: `live ${video.videoWidth}x${video.videoHeight} at ${video.currentTime.toFixed(0)} s, sound pieces ${got}, picture held ${Math.round(held)} ms, ${$("stats").textContent}` }); };
+let held = 0;               // how long the browser holds a picture back
 const measure = async () => {
   report();
   if (!pc || !live) return; if (dc && dc.readyState === "open") dc.send(JSON.stringify({ ping: performance.now() }));
   const now = {}; (await pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") now[r.kind] = r; });
+  if (last && now.video && last.video) held = (now.video.jitterBufferDelay - last.video.jitterBufferDelay) * 1000 / Math.max(1, now.video.jitterBufferEmittedCount - last.video.jitterBufferEmittedCount);
   // sound is sent without a break, even silence: two seconds of nothing mean that the other side is gone
   if (last && now.audio && last.audio) { still = now.audio.bytesReceived === last.audio.bytesReceived ? still + 1 : 0; if (still > 1) { still = 0; return again(); } }
   if (last && now.audio && last.audio) {
