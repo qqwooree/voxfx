@@ -147,7 +147,7 @@ void LocalServer::stream (juce::StreamingSocket& s)
     {
         const int n = onStream != nullptr ? onStream (buffer, 65536) : -1;
         if (n < 0) return;
-        if (n == 0) { juce::Thread::sleep (3); continue; }
+        if (n == 0) { juce::Thread::sleep (1); continue; }
         if (! sendAll (s, buffer, (size_t) n)) return;
     }
 }

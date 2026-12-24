@@ -11,28 +11,66 @@ header{display:flex;align-items:center;gap:10px;padding:16px 22px;font:800 18px 
 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 18px 22px;min-height:0}
 #card h1,#card p{text-wrap:balance}#card{max-width:520px;text-align:center;padding:20px 0 60px}h1{font:800 clamp(30px,6vw,44px)/1.1 Head;letter-spacing:-.02em}#card p{color:#3d403f;margin:14px 0 24px;font-size:17px}
 button{font:600 16px Text,system-ui,sans-serif;border-radius:12px;border:1.5px solid #b3b7b6;background:#fff9;color:#141514;padding:11px 18px;cursor:pointer}button:hover{border-color:#141514}button.main{background:#1c1d1c;color:#f4f5f5;border-color:#1c1d1c;padding:16px 34px;font-size:18px}button:focus-visible{outline:3px solid #14151455;outline-offset:2px}
-#stage{width:100%;flex:1;display:flex;flex-direction:column;align-items:center;min-height:0}
-video{width:100%;max-width:1920px;flex:1;min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);object-fit:contain}
-.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;padding:14px 0 0;font-size:14.5px;color:#3d403f}.bar input{width:120px;accent-color:#141514}
+#stage{position:fixed;inset:0;overflow:hidden;background:#d3d5d4;touch-action:none;cursor:default}#stage.near{cursor:grab}#stage.near:active{cursor:grabbing}#stage.calm{cursor:none}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0}
+.bar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);padding:9px 12px;border-radius:17px;background:#f1f2f2f2;box-shadow:0 10px 34px #0003;font-size:13.5px;color:#3d403f;transition:opacity .25s;touch-action:auto;cursor:default}.bar button{padding:8px 13px;font-size:14.5px}.bar button.on{background:#1c1d1c;border-color:#1c1d1c;color:#f4f5f5}.bar input{width:100px;accent-color:#141514}.calm .bar{opacity:0;pointer-events:none}#stats{padding:0 6px}
 .wait{width:34px;height:34px;border-radius:50%;border:3px solid #14151422;border-top-color:#141514;margin:0 auto 22px;animation:t 1s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.wait{animation-duration:4s}}
-video::backdrop,video:fullscreen{background:#000}video:fullscreen{max-height:none;max-width:none}
+#stage:fullscreen{background:#1c1d1c}
 </style></head><body>
 <header><a href="../">AETH</a><span>Invite</span></header>
 <main><section id="card"><div class="wait" id="wait" hidden></div><h1 id="title"></h1><p id="text"></p><button class="main" id="go" hidden></button></section>
-<section id="stage" hidden><video id="view" autoplay playsinline></video><div class="bar"><button id="mute"></button><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><button id="full"></button><span id="stats" aria-live="off"></span></div></section></main>
+<section id="stage" hidden><video id="view" autoplay playsinline></video><audio id="steady" autoplay></audio><div class="bar" id="bar"><button id="mute"></button><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><button id="way"></button><button id="near"></button><button id="top" hidden></button><button id="full"></button><span id="stats" aria-live="off"></span></div></section></main>
 <script src="link.js"></script><script>
 "use strict";
 const $ = id => document.getElementById(id), secret = location.hash.slice(1), ru = navigator.language.startsWith("ru"), room = /^[\w-]{20,40}$/.test(secret);
 const t = ru ? { hello:"Тебе показывают FL\u00a0Studio", helloText:"Ты увидишь окно друга и услышишь его звук. Надень наушники.", go:"Смотреть", again:"Попробовать снова", joining:"Соединяюсь", joiningText:"Обычно это несколько секунд.", host:"Жду друга", hostText:"Он ещё не начал показ. Как только начнёт, картинка появится сама.", lost:"Связь прервалась", lostText:"Соединяюсь снова.",
-  end:"Показ закончен", endText:"Если друг начнёт новый, он пришлёт новую ссылку.", full:"Мест нет", fullText:"Уже смотрят трое. Попробуй позже.", no:"Не получилось соединиться", noText:"Сети не дают связаться напрямую. Выключи VPN или попробуй другой интернет, например раздай с телефона.", relay:"Нет связи с сервером приглашений", relayText:"Проверь интернет или выключи VPN. Я продолжаю пробовать.", bad:"Ссылка неполная", badText:"Попроси друга скопировать её ещё раз кнопкой в плагине.", mute:"Без звука", unmute:"Включить звук", full2:"На весь экран", delay:"задержка", ms:"мс", kbit:"кбит/с", snd:"звук" }
+  end:"Показ закончен", endText:"Если друг начнёт новый, он пришлёт новую ссылку.", full:"Мест нет", fullText:"Уже смотрят трое. Попробуй позже.", no:"Не получилось соединиться", noText:"Сети не дают связаться напрямую. Выключи VPN или попробуй другой интернет, например раздай с телефона.", relay:"Нет связи с сервером приглашений", relayText:"Проверь интернет или выключи VPN. Я продолжаю пробовать.", bad:"Ссылка неполная", badText:"Попроси друга скопировать её ещё раз кнопкой в плагине.", mute:"Без звука", unmute:"Включить звук", full2:"На весь экран", small:"Выйти", near:"Приблизить", whole:"Показать целиком", top:"Поверх окон", fast:"Звук: быстрее", steady:"Звук: надёжнее", fastHint:"Без сжатия и с самой маленькой задержкой. Нужен хороший интернет", steadyHint:"Сжатый звук с запасом: чуть позже, зато без обрывов", nearHint:"Ещё можно колёсиком мышки, а двигать картинку зажав кнопку", topHint:"Маленькое окошко, которое видно поверх других программ", delay:"задержка", ms:"мс", kbit:"кбит/с", snd:"звук", raw:"звук без сжатия" }
  : { hello:"You are invited to FL\u00a0Studio", helloText:"You will see your friend's window and hear the sound. Put on headphones.", go:"Watch", again:"Try again", joining:"Connecting", joiningText:"This usually takes a few seconds.", host:"Waiting for your friend", hostText:"The show has not started yet. The picture appears by itself once it does.", lost:"The connection broke", lostText:"Connecting again.",
-  end:"The show is over", endText:"Your friend can send a new link for the next one.", full:"No free seat", fullText:"Three people are watching already. Try again later.", no:"Could not connect", noText:"The networks do not allow a direct connection. Switch off the VPN or try another internet, for example your phone's.", relay:"The invitation server cannot be reached", relayText:"Check the internet or switch off the VPN. Still trying.", bad:"The link is incomplete", badText:"Ask your friend to copy it again with the button in the plug-in.", mute:"Mute", unmute:"Unmute", full2:"Full screen", delay:"delay", ms:"ms", kbit:"kbit/s", snd:"sound" };
+  end:"The show is over", endText:"Your friend can send a new link for the next one.", full:"No free seat", fullText:"Three people are watching already. Try again later.", no:"Could not connect", noText:"The networks do not allow a direct connection. Switch off the VPN or try another internet, for example your phone's.", relay:"The invitation server cannot be reached", relayText:"Check the internet or switch off the VPN. Still trying.", bad:"The link is incomplete", badText:"Ask your friend to copy it again with the button in the plug-in.", mute:"Mute", unmute:"Unmute", full2:"Full screen", small:"Exit", near:"Zoom in", whole:"Show all", top:"On top", fast:"Sound: faster", steady:"Sound: steadier", fastHint:"Uncompressed, with the smallest delay. Needs a good connection", steadyHint:"Compressed, with a reserve: a little later, but without dropouts", nearHint:"The mouse wheel works too; hold the button to move the picture", topHint:"A small window that stays above other programs", delay:"delay", ms:"ms", kbit:"kbit/s", snd:"sound", raw:"uncompressed sound" };
 document.documentElement.lang = ru ? "ru" : "en"; if (!ru) document.title = "Invite: FL Studio, shared with you";
 let channel = null, id = "", pc = null, dc = null, live = false, over = false, tries = 0, began = 0, offered = false, asking = 0, stats = 0, last = null, rtt = 0, feed = 0, still = 0;
-const video = $("view");
+const video = $("view"), steady = $("steady");
+// ---- the direct sound (player.js), with the compressed track as the fallback ----
+let audio = null, node = null, level = 1, muted = false, fast = true, got = 0, twice = false, heardWell = {}, trouble = [], direct = {};
+const tell = m => { if (dc && dc.readyState === "open") dc.send(JSON.stringify(m)); };
+const loud = () => { const v = muted ? 0 : level, on = fast && got > 20 && node; steady.muted = !!on || muted; steady.volume = level; if (node) node.port.postMessage({ volume: on ? v : 0 }); };
+const prepare = async () => {
+  if (audio) return audio.resume();
+  try {
+    audio = new AudioContext({ latencyHint: 0 }); audio.resume(); await audio.audioWorklet.addModule("player.js");
+    node = new AudioWorkletNode(audio, "direct", { numberOfInputs: 0, outputChannelCount: [2] }); node.connect(audio.destination);
+    node.port.onmessage = ({ data }) => {
+      const late = data.gaps - (direct.gaps || 0), lost = data.lost - (direct.lost || 0); direct = data; if (!live || !fast || got < 200) return; const now = performance.now();
+      for (let i = 0; i < Math.min(9, late + lost); i++) trouble.push(now); trouble = trouble.filter(x => now - x < 10000);
+      if (trouble.length > 2 && !twice) { twice = true; trouble = []; tell({ fast: 1, twice: 1 }); }        // send every piece twice
+      else if (trouble.length > 8) choose(false);                                                          // this connection cannot do it
+    };
+    loud();
+  } catch (e) { audio = node = null; fast = false; }
+};
+const choose = on => { fast = !!(on && node); got = 0; trouble = []; twice = false; tell({ fast: fast ? 1 : 0 }); loud(); names(); };
+const listen = c => { c.binaryType = "arraybuffer"; c.onmessage = ({ data }) => { if (!node || !fast) return; node.port.postMessage(data, [data]); if (++got === 21) loud(); }; };
+// ---- looking at the window: zoom, move, on top, full screen ----
+let zoom = 1, px = 0, py = 0, quiet = 0;
+const place = () => { const w = innerWidth, h = innerHeight; zoom = Math.max(1, Math.min(8, zoom)); px = Math.min(0, Math.max(w - w * zoom, px)); py = Math.min(0, Math.max(h - h * zoom, py)); video.style.transform = zoom === 1 ? "" : `translate(${px}px,${py}px) scale(${zoom})`; $("stage").classList.toggle("near", zoom > 1); names(); };
+const zoomAt = (z, x, y) => { z = Math.max(1, Math.min(8, z)); px = x - (x - px) * z / zoom; py = y - (y - py) * z / zoom; zoom = z; place(); };
+const real = () => { const fit = Math.min(innerWidth / video.videoWidth, innerHeight / video.videoHeight) * devicePixelRatio; return Math.max(1.6, Math.min(8, 1 / fit)) || 2; };   // one pixel of FL is one pixel here
+const names = () => { $("near").textContent = zoom > 1 ? t.whole : t.near; $("way").textContent = fast ? t.fast : t.steady; $("way").title = fast ? t.fastHint : t.steadyHint; $("full").textContent = document.fullscreenElement ? t.small : t.full2; $("mute").textContent = muted ? t.unmute : t.mute; };
+const wake = () => { $("stage").classList.remove("calm"); clearTimeout(quiet); quiet = setTimeout(() => $("bar").matches(":hover") || $("bar").querySelector(":focus-visible") || $("stage").classList.add("calm"), 2500); };
+const fingers = new Map(); let spread = 0;
+$("stage").onwheel = e => { e.preventDefault(); if (!e.target.closest("#bar")) zoomAt(zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 30 : 1))) * .004), e.clientX, e.clientY); };
+$("stage").onpointerdown = e => { if (e.target.closest("#bar")) return; fingers.set(e.pointerId, e); $("stage").setPointerCapture(e.pointerId); spread = 0; };
+$("stage").onpointermove = e => {
+  wake(); const old = fingers.get(e.pointerId); if (!old) return; fingers.set(e.pointerId, e); const all = [...fingers.values()];
+  if (all.length === 2) { const d = Math.hypot(all[0].clientX - all[1].clientX, all[0].clientY - all[1].clientY); if (spread) zoomAt(zoom * d / spread, (all[0].clientX + all[1].clientX) / 2, (all[0].clientY + all[1].clientY) / 2); spread = d; }
+  px += (e.clientX - old.clientX) / all.length; py += (e.clientY - old.clientY) / all.length; place();
+};
+$("stage").onpointerup = $("stage").onpointercancel = e => { fingers.delete(e.pointerId); spread = 0; };
+$("stage").ondblclick = e => { if (!e.target.closest("#bar")) zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), e.clientX, e.clientY); };
+addEventListener("resize", place); addEventListener("keydown", wake); document.addEventListener("fullscreenchange", names);
 const say = (a, b, busy, button) => { $("title").textContent = a; $("text").textContent = b; $("wait").hidden = !busy; $("go").hidden = !button; $("go").textContent = button || ""; $("card").hidden = false; $("stage").hidden = true; };
-const ended = (a, b, button) => { over = true; clearInterval(asking); clearInterval(stats); if (pc) pc.close(); if (channel) channel.close(); channel = pc = null; live = false; video.srcObject = null; say(a, b, false, button); };
-const leave = () => { live = false; clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
+const ended = (a, b, button) => { over = true; clearInterval(asking); clearInterval(stats); if (pc) pc.close(); if (channel) channel.close(); channel = pc = null; live = false; video.srcObject = steady.srcObject = null; got = 0; if (document.fullscreenElement) document.exitFullscreen(); if (document.pictureInPictureElement) document.exitPictureInPicture(); loud(); say(a, b, false, button); };
+const leave = () => { live = false; got = 0; loud(); clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
 const join = () => {                       // ask to be let in until the host answers
   leave(); id = Aeth.random(8); offered = false; began = performance.now(); clearInterval(asking);
   let mine = id; if (channel) channel.close();
@@ -50,11 +88,11 @@ const heard = async (m, mine) => {
   if (m.t !== "offer" || offered) return;
   offered = true; began = performance.now(); say(t.joining, t.joiningText, true);
   const p = pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" });
-  p.ontrack = ev => { video.srcObject = ev.streams[0]; try { if (ev.track.kind === "audio") ev.receiver.jitterBufferTarget = 60; } catch (e) {} };
-  p.ondatachannel = ev => { dc = ev.channel; dc.onclose = () => { if (p === pc && live) again(); }; dc.onmessage = e => { try { const d = JSON.parse(e.data); if (d.end) ended(t.end, t.endText); if (d.pong) { rtt = performance.now() - d.pong; feed = d.feed || 0; } } catch (x) {} }; };
+  p.ontrack = ev => { (ev.track.kind === "audio" ? steady : video).srcObject = ev.streams[0]; try { ev.receiver.jitterBufferTarget = 0; } catch (e) {} };
+  p.ondatachannel = ev => { if (ev.channel.label === "sound") return listen(ev.channel); dc = ev.channel; dc.onopen = () => tell({ fast: fast ? 1 : 0, twice: twice ? 1 : 0 }); if (dc.readyState === "open") dc.onopen(); dc.onclose = () => { if (p === pc && live) again(); }; dc.onmessage = e => { try { const d = JSON.parse(e.data); if (d.end) ended(t.end, t.endText); if (d.pong) { rtt = performance.now() - d.pong; feed = d.feed || 0; } } catch (x) {} }; };
   p.onconnectionstatechange = () => {
     if (p !== pc || over) return;
-    if (p.connectionState === "connected") { live = true; tries = 0; clearInterval(asking); $("card").hidden = true; $("stage").hidden = false; video.play().catch(() => { video.muted = true; sound(); video.play().catch(() => {}); }); last = null; clearInterval(stats); stats = setInterval(measure, 1000); }
+    if (p.connectionState === "connected") { live = true; tries = 0; clearInterval(asking); $("card").hidden = true; $("stage").hidden = false; video.play().catch(() => {}); steady.play().catch(() => { if (!fast) { muted = true; loud(); names(); } }); wake(); last = null; clearInterval(stats); stats = setInterval(measure, 1000); }
     if (p.connectionState === "failed") again();
     if (p.connectionState === "disconnected") setTimeout(() => p === pc && p.connectionState === "disconnected" && again(), 5000);
   };
@@ -70,14 +108,15 @@ const measure = async () => {
   if (last && now.audio && last.audio) { still = now.audio.bytesReceived === last.audio.bytesReceived ? still + 1 : 0; if (still > 1) { still = 0; return again(); } }
   if (last && now.audio && last.audio) {
     const a = now.audio, b = last.audio, wait = (a.jitterBufferDelay - b.jitterBufferDelay) / Math.max(1, a.jitterBufferEmittedCount - b.jitterBufferEmittedCount) * 1000, kbit = (a.bytesReceived - b.bytesReceived) * 8 / (a.timestamp - b.timestamp);
-    const delay = wait + rtt / 2 + feed * 1000 + 25; if (isFinite(delay)) { $("stats").textContent = `${t.delay} ≈ ${Math.round(delay / 10) * 10} ${t.ms}, ${t.snd} ${Math.round(kbit)} ${t.kbit}` + (now.video && now.video.frameHeight ? `, ${now.video.frameWidth}×${now.video.frameHeight}, ${Math.round(now.video.framesPerSecond || 0)} fps` : ""); if (dc && dc.readyState === "open") dc.send(JSON.stringify({ delay })); }
+    const delay = fast && got > 20 ? rtt / 2 + (direct.fill || 0) * 1000 + (audio.outputLatency || audio.baseLatency || .01) * 1000 + 8 : wait + rtt / 2 + feed * 1000 + 25; if (isFinite(delay)) { $("stats").textContent = `${t.delay} ≈ ${Math.round(delay / 10) * 10} ${t.ms}, ${fast && got > 20 ? t.raw : t.snd + " " + Math.round(kbit) + " " + t.kbit}` + (now.video && now.video.frameHeight ? `, ${now.video.frameWidth}×${now.video.frameHeight}, ${Math.round(now.video.framesPerSecond || 0)} fps` : ""); if (dc && dc.readyState === "open") dc.send(JSON.stringify({ delay })); }
   }
   last = now;
 };
-const sound = () => { $("mute").textContent = video.muted ? t.unmute : t.mute; };
-$("mute").onclick = () => { video.muted = !video.muted; sound(); }; $("volume").oninput = () => { video.volume = +$("volume").value; video.muted = false; sound(); }; $("volume").setAttribute("aria-label", t.snd);
-$("full").textContent = t.full2; $("full").onclick = () => { const f = video.requestFullscreen || video.webkitEnterFullscreen; if (f) f.call(video); };
-$("go").onclick = () => { over = false; tries = 0; video.play().catch(() => {}); say(t.joining, t.joiningText, true); join(); };
+$("mute").onclick = () => { muted = !muted; if (audio) audio.resume(); steady.play().catch(() => {}); loud(); names(); }; $("volume").oninput = () => { level = +$("volume").value; muted = false; loud(); names(); }; $("volume").setAttribute("aria-label", t.snd);
+$("way").onclick = async () => { await prepare(); choose(!fast); }; $("near").title = t.nearHint; $("near").onclick = () => zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), innerWidth / 2, innerHeight / 2);
+$("top").textContent = t.top; $("top").title = t.topHint; $("top").hidden = !document.pictureInPictureEnabled; $("top").onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
+$("full").onclick = () => { if (document.fullscreenElement) return document.exitFullscreen(); const s = $("stage"); if (s.requestFullscreen) s.requestFullscreen(); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
+$("go").onclick = () => { over = false; tries = 0; prepare(); video.muted = true; video.play().catch(() => {}); steady.play().catch(() => {}); say(t.joining, t.joiningText, true); join(); };
 addEventListener("pagehide", () => { try { dc.send(JSON.stringify({ bye: 1 })); } catch (e) {} });
-sound(); if (room) say(t.hello, t.helloText, false, t.go); else say(t.bad, t.badText, false);
+names(); if (room) say(t.hello, t.helloText, false, t.go); else say(t.bad, t.badText, false);
 </script></body></html>
