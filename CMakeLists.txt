@@ -28,7 +28,7 @@ else()
     # moving picture back to make it look smooth, up to a tenth of a second; this one is to show every picture at once.
     set(_view "${juce_SOURCE_DIR}/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp")
     set(_make "auto webViewOptions = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();")
-    set(_flag "webViewOptions->put_AdditionalBrowserArguments (L\"--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/\")\;")
+    set(_flag "webViewOptions->put_AdditionalBrowserArguments (L\"--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/\");")
     file(READ "${_view}" _code)
     if(NOT _code MATCHES "ForcePlayoutDelay")
         string(FIND "${_code}" "${_make}" _found)
