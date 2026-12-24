@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "LocalServer.h"
+#include "DirectPlayer.h"
 
 // Invite: lets a friend see FL Studio and hear the master in a browser, by link.
 // The plug-in only listens: it passes the sound through untouched and hands a copy to the page
@@ -20,6 +21,15 @@ public:
     void openPage();                            // shows the page in the browser (again)
     void finish();                              // ends the show, the link stops working
     juce::String getLink() const;               // for the friend
+    // ---- the other side: watching a friend's FL right here ----
+    static juce::String findSecret (const juce::String& text);     // the secret in a link, or nothing
+    bool watch (const juce::String& link);                         // false: not a link, or no free port
+    void stopWatching();
+    bool isWatching() const { return watchingFriend; }
+    juce::String getWatchAddress() const;                          // what the view inside the plug-in opens
+    juce::String getWatchedLink() const;                           // the same for a browser
+    juce::String getViewReport() const;                            // what the view says about itself
+
     juce::String getPageAddress() const { return server.getAddress(); }
     std::function<void (const juce::String&)> openBrowser;         // tests
 
@@ -53,7 +63,12 @@ private:
     LocalServer::Reply call (const juce::String& path, const juce::String& body);
     int pull (void*, int maxBytes);
 
-    mutable juce::CriticalSection lock;         // status, secret, page id
+    void note (const juce::String&);
+
+    mutable juce::CriticalSection lock;         // status, secrets, page id, report
+    juce::String watchSecret, viewReport;
+    std::atomic<bool> watchingFriend { false };
+    DirectPlayer player;
     Status status;
     juce::String secret, pageId;
     juce::uint32 lastSeen = 0;

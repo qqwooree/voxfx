@@ -22,11 +22,13 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transf
 <section id="stage" hidden><video id="view" autoplay playsinline></video><audio id="steady" autoplay></audio><div class="bar" id="bar"><button id="mute"></button><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><button id="way"></button><button id="near"></button><button id="top" hidden></button><button id="full"></button><span id="stats" aria-live="off"></span></div></section></main>
 <script src="link.js"></script><script>
 "use strict";
-const $ = id => document.getElementById(id), secret = location.hash.slice(1), ru = navigator.language.startsWith("ru"), room = /^[\w-]{20,40}$/.test(secret);
+// Inside the plug-in the address carries more: secret.token.language. The sound then goes into the plug-in, not to the browser.
+const parts = location.hash.slice(1).split("."), inside = location.hostname === "127.0.0.1" && parts.length === 3;
+const $ = id => document.getElementById(id), secret = parts[0], ru = inside ? parts[2] === "ru" : navigator.language.startsWith("ru"), room = /^[\w-]{20,40}$/.test(secret);
 const t = ru ? { hello:"Тебе показывают FL\u00a0Studio", helloText:"Ты увидишь окно друга и услышишь его звук. Надень наушники.", go:"Смотреть", again:"Попробовать снова", joining:"Соединяюсь", joiningText:"Обычно это несколько секунд.", host:"Жду друга", hostText:"Он ещё не начал показ. Как только начнёт, картинка появится сама.", lost:"Связь прервалась", lostText:"Соединяюсь снова.",
-  end:"Показ закончен", endText:"Если друг начнёт новый, он пришлёт новую ссылку.", full:"Мест нет", fullText:"Уже смотрят трое. Попробуй позже.", no:"Не получилось соединиться", noText:"Сети не дают связаться напрямую. Выключи VPN или попробуй другой интернет, например раздай с телефона.", relay:"Нет связи с сервером приглашений", relayText:"Проверь интернет или выключи VPN. Я продолжаю пробовать.", bad:"Ссылка неполная", badText:"Попроси друга скопировать её ещё раз кнопкой в плагине.", mute:"Без звука", unmute:"Включить звук", full2:"На весь экран", small:"Выйти", near:"Приблизить", whole:"Показать целиком", top:"Поверх окон", fast:"Звук: быстрее", steady:"Звук: надёжнее", fastHint:"Без сжатия и с самой маленькой задержкой. Нужен хороший интернет", steadyHint:"Сжатый звук с запасом: чуть позже, зато без обрывов", nearHint:"Ещё можно колёсиком мышки, а двигать картинку зажав кнопку", topHint:"Маленькое окошко, которое видно поверх других программ", delay:"задержка", ms:"мс", kbit:"кбит/с", snd:"звук", raw:"звук без сжатия" }
+  end:"Показ закончен", endText:"Если друг начнёт новый, он пришлёт новую ссылку.", full:"Мест нет", fullText:"Уже смотрят трое. Попробуй позже.", no:"Не получилось соединиться", noText:"Сети не дают связаться напрямую. Выключи VPN или попробуй другой интернет, например раздай с телефона.", relay:"Нет связи с сервером приглашений", relayText:"Проверь интернет или выключи VPN. Я продолжаю пробовать.", bad:"Ссылка неполная", badText:"Попроси друга скопировать её ещё раз кнопкой в плагине.", mute:"Без звука", unmute:"Включить звук", full2:"На весь экран", small:"Выйти", near:"Приблизить", whole:"Показать целиком", top:"Поверх окон", fast:"Звук: быстрее", steady:"Звук: надёжнее", fastHint:"Без сжатия и с самой маленькой задержкой. Нужен хороший интернет", steadyHint:"Сжатый звук с запасом: чуть позже, зато без обрывов", nearHint:"Ещё можно колёсиком мышки, а двигать картинку зажав кнопку", topHint:"Маленькое окошко, которое видно поверх других программ", delay:"задержка", ms:"мс", kbit:"кбит/с", snd:"звук", raw:"звук без сжатия", idle:"звук стоит: включи аудио в своей программе", old:"Здесь показать не получится", oldText:"На этом компьютере не хватает нужного компонента. Нажми сверху «Открыть в браузере»." }
  : { hello:"You are invited to FL\u00a0Studio", helloText:"You will see your friend's window and hear the sound. Put on headphones.", go:"Watch", again:"Try again", joining:"Connecting", joiningText:"This usually takes a few seconds.", host:"Waiting for your friend", hostText:"The show has not started yet. The picture appears by itself once it does.", lost:"The connection broke", lostText:"Connecting again.",
-  end:"The show is over", endText:"Your friend can send a new link for the next one.", full:"No free seat", fullText:"Three people are watching already. Try again later.", no:"Could not connect", noText:"The networks do not allow a direct connection. Switch off the VPN or try another internet, for example your phone's.", relay:"The invitation server cannot be reached", relayText:"Check the internet or switch off the VPN. Still trying.", bad:"The link is incomplete", badText:"Ask your friend to copy it again with the button in the plug-in.", mute:"Mute", unmute:"Unmute", full2:"Full screen", small:"Exit", near:"Zoom in", whole:"Show all", top:"On top", fast:"Sound: faster", steady:"Sound: steadier", fastHint:"Uncompressed, with the smallest delay. Needs a good connection", steadyHint:"Compressed, with a reserve: a little later, but without dropouts", nearHint:"The mouse wheel works too; hold the button to move the picture", topHint:"A small window that stays above other programs", delay:"delay", ms:"ms", kbit:"kbit/s", snd:"sound", raw:"uncompressed sound" };
+  end:"The show is over", endText:"Your friend can send a new link for the next one.", full:"No free seat", fullText:"Three people are watching already. Try again later.", no:"Could not connect", noText:"The networks do not allow a direct connection. Switch off the VPN or try another internet, for example your phone's.", relay:"The invitation server cannot be reached", relayText:"Check the internet or switch off the VPN. Still trying.", bad:"The link is incomplete", badText:"Ask your friend to copy it again with the button in the plug-in.", mute:"Mute", unmute:"Unmute", full2:"Full screen", small:"Exit", near:"Zoom in", whole:"Show all", top:"On top", fast:"Sound: faster", steady:"Sound: steadier", fastHint:"Uncompressed, with the smallest delay. Needs a good connection", steadyHint:"Compressed, with a reserve: a little later, but without dropouts", nearHint:"The mouse wheel works too; hold the button to move the picture", topHint:"A small window that stays above other programs", delay:"delay", ms:"ms", kbit:"kbit/s", snd:"sound", raw:"uncompressed sound", idle:"no sound: switch on the audio in your DAW", old:"It cannot be shown here", oldText:"This computer lacks a component. Press “Open in browser” above." };
 document.documentElement.lang = ru ? "ru" : "en"; if (!ru) document.title = "Invite: FL Studio, shared with you";
 let channel = null, id = "", pc = null, dc = null, live = false, over = false, tries = 0, began = 0, offered = false, asking = 0, stats = 0, last = null, rtt = 0, feed = 0, still = 0;
 const video = $("view"), steady = $("steady");
@@ -34,17 +36,26 @@ const video = $("view"), steady = $("steady");
 let audio = null, node = null, level = 1, muted = false, fast = true, got = 0, twice = false, heardWell = {}, trouble = [], direct = {};
 const tell = m => { if (dc && dc.readyState === "open") dc.send(JSON.stringify(m)); };
 const loud = () => { const v = muted ? 0 : level, on = fast && got > 20 && node; steady.muted = !!on || muted; steady.volume = level; if (node) node.port.postMessage({ volume: on ? v : 0 }); };
+const news = ({ data }) => {
+  const late = data.gaps - (direct.gaps || 0), lost = data.lost - (direct.lost || 0); direct = data; if (!live || !fast || got < 200) return; const now = performance.now();
+  for (let i = 0; i < Math.min(9, late + lost); i++) trouble.push(now); trouble = trouble.filter(x => now - x < 10000);
+  if (trouble.length > 2 && !twice) { twice = true; trouble = []; tell({ fast: 1, twice: 1 }); }        // send every piece twice
+  else if (trouble.length > 8) choose(false);                                                          // this connection cannot do it
+};
+const plug = () => new Promise(done => {       // the player is in the plug-in: hand the pieces over
+  const s = new WebSocket(`ws://${location.host}/sound`); s.binaryType = "arraybuffer"; let open = false;
+  const say = m => s.readyState === 1 && s.send(m);
+  s.onopen = () => { open = true; say(parts[1]); audio = { resume() {}, outputLatency: .01 }; node = { port: { postMessage: m => say(m instanceof ArrayBuffer ? m : JSON.stringify(m)) } }; say(JSON.stringify({ view: `secure=${isSecureContext} rtc=${!!window.RTCPeerConnection} keys=${!!(crypto && crypto.subtle)} h264=${/h264/i.test(JSON.stringify(window.RTCRtpReceiver ? RTCRtpReceiver.getCapabilities("video") : ""))}` })); loud(); done(); };
+  s.onmessage = e => news({ data: JSON.parse(e.data) });
+  s.onclose = () => { node = null; if (!open) { fast = false; done(); } else if (!over) { open = false; got = 0; setTimeout(async () => { audio = null; await plug(); }, 500); } };
+});
 const prepare = async () => {
   if (audio) return audio.resume();
+  if (inside) return plug();
   try {
     audio = new AudioContext({ latencyHint: 0 }); audio.resume(); await audio.audioWorklet.addModule("player.js");
     node = new AudioWorkletNode(audio, "direct", { numberOfInputs: 0, outputChannelCount: [2] }); node.connect(audio.destination);
-    node.port.onmessage = ({ data }) => {
-      const late = data.gaps - (direct.gaps || 0), lost = data.lost - (direct.lost || 0); direct = data; if (!live || !fast || got < 200) return; const now = performance.now();
-      for (let i = 0; i < Math.min(9, late + lost); i++) trouble.push(now); trouble = trouble.filter(x => now - x < 10000);
-      if (trouble.length > 2 && !twice) { twice = true; trouble = []; tell({ fast: 1, twice: 1 }); }        // send every piece twice
-      else if (trouble.length > 8) choose(false);                                                          // this connection cannot do it
-    };
+    node.port.onmessage = news;
     loud();
   } catch (e) { audio = node = null; fast = false; }
 };
@@ -108,15 +119,16 @@ const measure = async () => {
   if (last && now.audio && last.audio) { still = now.audio.bytesReceived === last.audio.bytesReceived ? still + 1 : 0; if (still > 1) { still = 0; return again(); } }
   if (last && now.audio && last.audio) {
     const a = now.audio, b = last.audio, wait = (a.jitterBufferDelay - b.jitterBufferDelay) / Math.max(1, a.jitterBufferEmittedCount - b.jitterBufferEmittedCount) * 1000, kbit = (a.bytesReceived - b.bytesReceived) * 8 / (a.timestamp - b.timestamp);
-    const delay = fast && got > 20 ? rtt / 2 + (direct.fill || 0) * 1000 + (audio.outputLatency || audio.baseLatency || .01) * 1000 + 8 : wait + rtt / 2 + feed * 1000 + 25; if (isFinite(delay)) { $("stats").textContent = `${t.delay} ≈ ${Math.round(delay / 10) * 10} ${t.ms}, ${fast && got > 20 ? t.raw : t.snd + " " + Math.round(kbit) + " " + t.kbit}` + (now.video && now.video.frameHeight ? `, ${now.video.frameWidth}×${now.video.frameHeight}, ${Math.round(now.video.framesPerSecond || 0)} fps` : ""); if (dc && dc.readyState === "open") dc.send(JSON.stringify({ delay })); }
+    const delay = fast && got > 20 ? rtt / 2 + (direct.fill || 0) * 1000 + (audio.outputLatency || audio.baseLatency || .01) * 1000 + 8 : wait + rtt / 2 + feed * 1000 + 25; if (isFinite(delay)) { $("stats").textContent = direct.idle ? t.idle : `${t.delay} ≈ ${Math.round(delay / 10) * 10} ${t.ms}, ${fast && got > 20 ? t.raw : t.snd + " " + Math.round(kbit) + " " + t.kbit}` + (now.video && now.video.frameHeight ? `, ${now.video.frameWidth}×${now.video.frameHeight}, ${Math.round(now.video.framesPerSecond || 0)} fps` : ""); if (dc && dc.readyState === "open") dc.send(JSON.stringify({ delay })); }
   }
   last = now;
 };
 $("mute").onclick = () => { muted = !muted; if (audio) audio.resume(); steady.play().catch(() => {}); loud(); names(); }; $("volume").oninput = () => { level = +$("volume").value; muted = false; loud(); names(); }; $("volume").setAttribute("aria-label", t.snd);
 $("way").onclick = async () => { await prepare(); choose(!fast); }; $("near").title = t.nearHint; $("near").onclick = () => zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), innerWidth / 2, innerHeight / 2);
-$("top").textContent = t.top; $("top").title = t.topHint; $("top").hidden = !document.pictureInPictureEnabled; $("top").onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
+$("top").textContent = t.top; $("top").title = t.topHint; $("top").hidden = inside || !document.pictureInPictureEnabled; $("full").hidden = inside; $("top").onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
 $("full").onclick = () => { if (document.fullscreenElement) return document.exitFullscreen(); const s = $("stage"); if (s.requestFullscreen) s.requestFullscreen(); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); };
 $("go").onclick = () => { over = false; tries = 0; prepare(); video.muted = true; video.play().catch(() => {}); steady.play().catch(() => {}); say(t.joining, t.joiningText, true); join(); };
 addEventListener("pagehide", () => { try { dc.send(JSON.stringify({ bye: 1 })); } catch (e) {} });
-names(); if (room) say(t.hello, t.helloText, false, t.go); else say(t.bad, t.badText, false);
+names(); if (inside) { document.querySelector("header").hidden = true; if (window.RTCPeerConnection && window.crypto && crypto.subtle) $("go").onclick(); else { plug(); say(t.old, t.oldText, false); } }
+else if (room) say(t.hello, t.helloText, false, t.go); else say(t.bad, t.badText, false);
 </script></body></html>

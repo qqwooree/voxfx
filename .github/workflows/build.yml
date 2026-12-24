@@ -67,8 +67,20 @@ jobs:
           EOF
           cat "$GITHUB_ENV"
 
+      # the web view for the friend's window in Invite; a fixed version, checked by its hash
+      - name: WebView2 package
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p wv2/Microsoft.Web.WebView2
+          curl -sSfL -o wv2/p.zip https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.1901.177/microsoft.web.webview2.1.0.1901.177.nupkg
+          echo "464360d5eedcae0e95b0a3fe13c74b496bc9b542980ff8ecebd9ff7ea37ca39e  wv2/p.zip" | sha256sum -c
+          7z x -y -owv2/Microsoft.Web.WebView2 wv2/p.zip > /dev/null
+          echo "JUCE_WEBVIEW2_PACKAGE_LOCATION=$(cygpath -m "$PWD/wv2")" >> "$GITHUB_ENV"
+
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        shell: bash
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON
 
       - name: Build
         shell: bash
@@ -76,6 +88,15 @@ jobs:
           targets="Aeth"
           for p in $PLUGINS; do targets="$targets ${p%%:*}_All"; done
           cmake --build build --config Release --parallel 4 --target $targets
+
+      - name: Invite - the friend's window opens in the plug-in
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          cmake --build build --config Release --parallel 4 --target InviteTest
+          t=$(find build/InviteTest_artefacts -type f \( -name InviteTest -o -name InviteTest.exe \) | head -1)
+          mkdir -p viewtest
+          "$t" view viewtest
 
       - name: Package plug-ins
         shell: bash

@@ -14,7 +14,7 @@ class Direct extends AudioWorkletProcessor {
     this.stream = -1; this.gaps = 0; this.lost = 0; this.margin = .008; this.volume = 1; this.gain = 0; this.report = 0; this.reset(48000);
     this.port.onmessage = ({ data }) => { if (data instanceof ArrayBuffer) this.take(data); else this.volume = data.volume; };
   }
-  reset(rate) { this.rate = rate; this.end = 0; this.pos = 0; this.playing = false; this.shift = 0; this.lows = []; this.low = Infinity; this.count = 0; this.trim = 0; this.started = 0; }
+  reset(rate) { this.rate = rate; this.end = 0; this.pos = 0; this.playing = false; this.shift = 0; this.lows = []; this.highs = []; this.low = Infinity; this.high = -Infinity; this.count = 0; this.trim = 0; this.started = 0; }
   take(data) {
     const head = new DataView(data), stream = head.getUint32(0, true), rate = head.getUint32(4, true), at = head.getUint32(8, true), pcm = new Int16Array(data, 12), n = pcm.length >> 1;
     if (stream !== this.stream) { if (stream < this.stream) return; this.stream = stream; this.reset(rate); this.end = this.pos = at; }
@@ -36,6 +36,15 @@ class Direct extends AudioWorkletProcessor {
     }
     this.lost++;
   }
+  // Too much in reserve after a hiccup: step forward to a place where the wave looks the same, and blend over
+  skip(most) {
+    const p = Math.floor(this.pos), first = Math.max(96, most - 2400); if (p + most + 400 >= this.end) return;
+    let best = 0, score = -Infinity;
+    for (let lag = first; lag <= most; lag += 2) { let c = 0, e = 1e-6; for (let i = 0; i < 240; i += 3) { const a = this.l[(p + i) & mask] + this.r[(p + i) & mask], b = this.l[(p + lag + i) & mask] + this.r[(p + lag + i) & mask]; c += a * b; e += b * b; } const v = c / Math.sqrt(e); if (v > score) { score = v; best = lag; } }
+    for (let i = p + best; i < p + best + 264; i++) if (this.tag[i & mask] !== i) return;                 // a piece is still missing there
+    for (let i = -8; i < 256; i++) { const w = i < 0 ? 0 : (i + 1) / 257, to = (p + best + i) & mask, from = (p + i) & mask; for (const x of [this.l, this.r]) x[to] = w * x[to] + (1 - w) * x[from]; }
+    this.pos += best; this.shift += best;
+  }
   process(_, [out]) {
     const L = out[0], R = out[1] || out[0], n = L.length, sr = this.rate, step = sr / sampleRate * (1 + this.trim);
     let fill = this.end - this.pos;
@@ -53,15 +62,18 @@ class Direct extends AudioWorkletProcessor {
           this.pos += step; this.shift += step - sr / sampleRate; this.gain = Math.min(1, this.gain + .01); this.la = a; this.lb = b;
         }
       }
-      if (!this.playing) { this.gain = Math.max(0, this.gain - .01); a = this.la || 0; b = this.lb || 0; }
+      if (!this.playing) { this.shift -= sr / sampleRate; this.gain = Math.max(0, this.gain - .01); a = this.la || 0; b = this.lb || 0; }
       const g = this.gain * this.volume; L[i] = a * g; R[i] = b * g;
     }
     fill = this.end - this.pos;
-    if (this.playing) { this.low = Math.min(this.low, fill + this.shift); this.count += n; this.started += n; }
+    if (this.playing) { this.low = Math.min(this.low, fill + this.shift); this.high = Math.max(this.high, fill + this.shift); this.count += n; this.started += n; }
     if (this.count > sampleRate / 2) {
-      this.lows.push(this.low); if (this.lows.length > 40) this.lows.shift(); this.low = Infinity; this.count = 0; this.margin = Math.max(.003, this.margin - .00002);
+      this.lows.push(this.low); this.highs.push(this.high); if (this.lows.length > 40) { this.lows.shift(); this.highs.shift(); } this.low = Infinity; this.high = -Infinity;
+      // Even the earliest pieces wait longer than before: not the network but this sound card stood still. What was before no longer counts.
+      if (this.highs.length > 2 && Math.min(...this.highs.slice(-2)) > Math.max(...this.highs.slice(0, -2)) + .012 * sr) { this.lows = this.lows.slice(-1); this.highs = this.highs.slice(-1); } this.count = 0; this.margin = Math.max(.003, this.margin - .00002);
       const spare = (Math.min(...this.lows) - this.shift) / sr - this.margin;
       this.trim = Math.max(-.002, Math.min(this.started < sampleRate * 15 ? .004 : .002, spare * .15));
+      if (spare > .012) this.skip(Math.floor((spare - .002) * sr));
     }
     this.report += n;
     if (this.report > sampleRate / 4) { this.report = 0; this.port.postMessage({ fill: fill / sr, gaps: this.gaps, lost: this.lost, playing: this.playing, margin: this.margin }); }

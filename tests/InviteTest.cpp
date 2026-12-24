@@ -1,5 +1,8 @@
 // Invite without a DAW: a processor that is fed a test signal in real time, plus the guards of its local server.
 //   InviteTest <folder for snapshots> [seconds] [sample rate]
+//   InviteTest watch <folder> <link> <seconds>   the friend's plug-in; prints "WATCH <address>" for a browser that plays its view,
+//                                                records what the plug-in puts out into <folder>/watch.f32
+//   InviteTest view <folder>                     opens the real view in a real window and prints what it can do
 //   Prints "PAGE <address>" for the browser test (tests/invite_check.js), which plays the user and the friend.
 //   Signal: 440 Hz left, 660 Hz right, once a second a loud 2 ms tick on both sides at a whole second of the clock.
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -74,12 +77,123 @@ struct Card : juce::Thread
     std::atomic<bool> changed { false };
 };
 
+// a network that is late, loses and mixes up pieces; returns the worst deviation of a 440 Hz tone after ten seconds
+static void playerTest (const char* name, double src, double dst, int block, double jitter, double loss, float allowed, double maxDelay, double freeze = 0.0)
+{
+    DirectPlayer p;
+    juce::Random rnd (5);
+    struct Mail { double at; std::vector<char> d; };
+    std::vector<Mail> mail;
+    const double seconds = 30.0;
+    for (int at = 0; at < (int) (seconds * src); at += 240)
+    {
+        Mail m { std::floor (at / 512) * 512.0 / src * 1000.0 + 20.0 + rnd.nextDouble() * jitter, std::vector<char> (12 + 960) };
+        const juce::uint32 head[3] = { 7, (juce::uint32) src, (juce::uint32) at };
+        std::memcpy (m.d.data(), head, 12);
+        for (int i = 0; i < 240; ++i)
+        {
+            const auto v = (juce::int16) juce::roundToInt (9830.0 * std::sin (juce::MathConstants<double>::twoPi * 440.0 * (at + i) / src));
+            std::memcpy (m.d.data() + 12 + i * 4, &v, 2);
+            std::memcpy (m.d.data() + 14 + i * 4, &v, 2);
+        }
+        if (rnd.nextDouble() >= loss) mail.push_back (std::move (m));
+    }
+    std::sort (mail.begin(), mail.end(), [] (const Mail& a, const Mail& b) { return a.at < b.at; });
+    std::vector<float> L ((size_t) block), R ((size_t) block), out;
+    size_t next = 0;
+    double fill = 0.0;
+    int fills = 0;
+    for (int at = 0; at < (int) ((seconds - 0.2) * dst); at += block)
+    {
+        while (next < mail.size() && mail[next].at <= at / dst * 1000.0 + (at > dst * 12.0 ? freeze : 0.0)) { p.push (mail[next].d.data(), mail[next].d.size()); ++next; }
+        std::fill (L.begin(), L.end(), 0.0f);
+        std::fill (R.begin(), R.end(), 0.0f);
+        p.render (L.data(), R.data(), block, dst);
+        out.insert (out.end(), L.begin(), L.end());
+        if (at > dst * 15.0) { fill += p.getState().fill; ++fills; }
+    }
+    float worst = 0.0f;                                             // peak of every 10 ms against what it should be
+    const int w = (int) (dst / 100.0);
+    for (size_t i = (size_t) (dst * 10.0); i + (size_t) w < out.size(); i += (size_t) w)
+    {
+        float peak = 0.0f;
+        for (int k = 0; k < w; ++k) peak = juce::jmax (peak, std::abs (out[i + (size_t) k]));
+        worst = juce::jmax (worst, std::abs (peak - 0.3f));
+    }
+    const auto s = p.getState();
+    check (worst < allowed && fill / fills * 1000.0 < maxDelay, juce::String (name) + ": reserve " + juce::String (fill / fills * 1000.0, 1) + " ms, level off by at most "
+           + juce::String (worst, 3) + ", mended " + juce::String (s.lost) + ", ran dry " + juce::String (s.gaps));
+}
+
+static int watchMain (int argc, char** argv)
+{
+    const bool real = juce::String (argv[1]) == "view";
+    const juce::File dir (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])));
+    const juce::String link = argc > 3 ? argv[3] : "https://qqwooree.github.io/aeth/invite/#" + LocalServer::randomText (16);
+    const int seconds = argc > 4 ? juce::String (argv[4]).getIntValue() : 60;
+    InviteProcessor proc;
+    proc.setRateAndBufferSizeDetails (44100.0, 256);
+    proc.prepareToPlay (44100.0, 256);
+    if (! proc.watch (link)) { std::cout << "NOT A LINK" << std::endl; return 1; }
+    struct Friend : juce::Thread
+    {
+        explicit Friend (InviteProcessor& p) : Thread ("friend"), proc (p) {}
+        void run() override
+        {
+            juce::AudioBuffer<float> b (2, 256);
+            juce::MidiBuffer m;
+            const double start = juce::Time::getMillisecondCounterHiRes();
+            clock = juce::Time::currentTimeMillis();
+            for (juce::int64 done = 0; ! threadShouldExit();)
+            {
+                b.clear();
+                proc.processBlock (b, m);
+                for (int i = 0; i < 256; ++i) { out.push_back (b.getSample (0, i)); out.push_back (b.getSample (1, i)); }
+                done += 256;
+                const double due = start + 1000.0 * (double) done / 44100.0, now = juce::Time::getMillisecondCounterHiRes();
+                if (due > now) wait (juce::jmax (1, (int) (due - now)));
+            }
+        }
+        InviteProcessor& proc;
+        std::vector<float> out;
+        juce::int64 clock = 0;
+    } card (proc);
+    card.out.reserve (44100u * 2u * (size_t) (seconds + 5));
+    card.startThread (juce::Thread::Priority::highest);
+    std::cout << "WATCH " << proc.getWatchAddress() << std::endl;
+    std::unique_ptr<juce::DocumentWindow> window;
+    if (real)
+    {
+        window = std::make_unique<juce::DocumentWindow> ("Invite", juce::Colours::grey, 0);
+        window->setContentOwned (new InviteEditor (proc), true);
+        window->setVisible (true);
+        std::cout << "web view available: " << (WatchView::isAvailable() ? "yes" : "no") << std::endl;
+    }
+    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) seconds * 1000;
+    juce::String report;
+    while (juce::Time::getMillisecondCounter() < until && ! dir.getChildFile ("quit_watch").exists())
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        if (report != proc.getViewReport()) { report = proc.getViewReport(); std::cout << "VIEW " << report << std::endl; if (real) break; }
+    }
+    if (real) juce::MessageManager::getInstance()->runDispatchLoopUntil (8000);          // let it draw
+    dir.getChildFile ("quit_watch").deleteFile();
+    card.stopThread (1000);
+    juce::File f (dir.getChildFile ("watch.f32"));
+    f.replaceWithData (card.out.data(), card.out.size() * sizeof (float));
+    std::cout << "CLOCK " << card.clock << std::endl;
+    window.reset();
+    proc.stopWatching();
+    return ! real || (report.contains ("secure=true") && report.contains ("rtc=true") && report.contains ("keys=true")) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
    #if ! JUCE_WINDOWS
     std::signal (SIGPIPE, SIG_IGN);
    #endif
     juce::ScopedJuceInitialiser_GUI gui;
+    if (argc > 2 && (juce::String (argv[1]) == "watch" || juce::String (argv[1]) == "view")) { VoxSettings::setRussian (true); return watchMain (argc, argv); }
     shots = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argc > 1 ? argv[1] : "."));
     shots.createDirectory();
     const double rate = argc > 3 ? juce::String (argv[3]).getDoubleValue() : 48000.0;
@@ -175,6 +289,46 @@ int main (int argc, char** argv)
         }
         check (frames > 1.25 * rate && frames < 1.67 * rate, "sound arrives in real time: " + juce::String (frames) + " frames in 1.5 s");
         check (worst < 0.0001f, "sound is an exact copy without gaps: " + juce::String (worst, 7));
+    }
+    playerTest ("player, good network", 48000.0, 48000.0, 512, 1.0, 0.0, 0.01f, 40.0);
+    playerTest ("player, 44.1 to 48 kHz, small blocks", 44100.0, 48000.0, 128, 6.0, 0.0, 0.01f, 40.0);
+    playerTest ("player, bad Wi-Fi, 1% lost", 48000.0, 44100.0, 512, 15.0, 0.01, 0.09f, 60.0);
+
+    playerTest ("player, the DAW stands still for 90 ms", 48000.0, 48000.0, 512, 1.0, 0.0, 0.06f, 40.0, 90.0);
+
+    // the other side: watching
+    check (InviteProcessor::findSecret ("https://qqwooree.github.io/aeth/invite/#tZy-M8ZH_XWfc5dBxkjE3w") == "tZy-M8ZH_XWfc5dBxkjE3w"
+           && InviteProcessor::findSecret (juce::String::fromUTF8 ("смотри https://qqwooree.github.io/aeth/invite/#tZy-M8ZH_XWfc5dBxkjE3w вот")) == "tZy-M8ZH_XWfc5dBxkjE3w"
+           && InviteProcessor::findSecret ("https://qqwooree.github.io/aeth/").isEmpty() && InviteProcessor::findSecret ("hello").isEmpty()
+           && InviteProcessor::findSecret ("https://x/invite/#short").isEmpty(), "links are recognised");
+    {
+        InviteProcessor other;
+        other.setRateAndBufferSizeDetails (48000.0, 512);
+        other.prepareToPlay (48000.0, 512);
+        std::unique_ptr<InviteEditor> e (new InviteEditor (other));
+        juce::SystemClipboard::copyTextToClipboard ("nothing");
+        e->getCard().watchButton.onClick();
+        snapshot (*e, "9_ask");
+        e->getCard().field.setText ("hello", juce::sendNotificationSync);
+        e->getCard().goButton.onClick();
+        snapshot (*e, "10_wrong");
+        check (! other.isWatching(), "a wrong link is refused");
+        juce::SystemClipboard::copyTextToClipboard (same);
+        e->getCard().backButton.onClick();
+        check (e->getCard().onWatch (same) && other.isWatching(), "a link starts the view");
+        snapshot (*e, "11_watch");
+        check (e->getView() != nullptr && e->getWidth() == 1120, "the window grows for the picture");
+        const auto address = other.getWatchAddress();
+        const int p2 = address.fromFirstOccurrenceOf ("127.0.0.1:", false, false).getIntValue();
+        const juce::String h2 = "Host: 127.0.0.1:" + juce::String (p2) + "\r\n", up = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n", o2 = "Origin: http://127.0.0.1:" + juce::String (p2) + "\r\n";
+        check (code (ask (p2, "GET /aeth/invite/ HTTP/1.1\r\n" + h2 + "\r\n")) == "200" && code (ask (p2, "GET /aeth/invite/player.js HTTP/1.1\r\n" + h2 + "\r\n")) == "200", "the view has its page");
+        check (code (ask (p2, "GET /sound HTTP/1.1\r\n" + h2 + up + "Origin: https://evil.example\r\n\r\n")) == "403" && code (ask (p2, "GET /sound HTTP/1.1\r\n" + h2 + up + "\r\n")) == "403", "no sound from other web sites");
+        const auto shake = ask (p2, "GET /sound HTTP/1.1\r\n" + h2 + up + o2 + "\r\n");
+        check (shake.contains ("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && ! shake.contains ("gaps"), "handshake as in the standard, nothing before the token");
+        other.stopWatching();
+        e->refreshNow();
+        check (e->getView() == nullptr && e->getWidth() == 760, "and back to the usual window");
+        check (ask (p2, "GET /aeth/invite/ HTTP/1.1\r\n" + h2 + "\r\n") == "refused", "after watching nothing listens");
     }
     check (! card.changed, "the master passes through untouched");
     std::cout << (failures == 0 ? "UNITS PASSED" : "SOME TESTS FAILED") << std::endl;

@@ -28,18 +28,25 @@ public:
     std::function<juce::String()> streamHeaders;
     std::function<int (void* data, int maxBytes)> onStream;                                    // bytes written, 0 = nothing yet, -1 = end
 
+    // WebSocket /sound: the first message must be the token. The page sends pieces of sound and short notes,
+    // and gets a note back four times a second.
+    std::function<void (const void* data, size_t bytes)> onPiece;
+    std::function<void (const juce::String&)> onNote;
+    std::function<juce::String()> makeNote;
+
     static juce::String randomText (int bytes);   // from the system's random source, base64url
 
 private:
     void run() override;
     void serve (juce::StreamingSocket&);
     void stream (juce::StreamingSocket&);
+    void socket (juce::StreamingSocket&, const juce::String& key);
     static bool sendAll (juce::StreamingSocket&, const void*, size_t);
     static void send (juce::StreamingSocket&, const Reply&);
 
     juce::StreamingSocket listener;
     juce::ThreadPool pool { 6 };
     juce::String token;
-    std::atomic<int> port { 0 }, streamId { 0 };
+    std::atomic<int> port { 0 }, streamId { 0 }, socketId { 0 };
     std::atomic<bool> closing { false };
 };

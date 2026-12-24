@@ -19,14 +19,96 @@ InviteProcessor::InviteProcessor()
         listening = true;
         return "X-Rate: " + juce::String (juce::roundToInt (rate.load())) + "\r\n";
     };
+    server.onPiece = [this] (const void* d, size_t n) { if (watchingFriend) player.push (d, n); };
+    server.onNote = [this] (const juce::String& text) { note (text); };
+    server.makeNote = [this, last = 0, still = 0]() mutable
+    {
+        const int now = blocks;                                    // is FL running its sound at all?
+        still = now == last ? still + 1 : 0;
+        last = now;
+        const auto s = player.getState();
+        return "{\"fill\":" + juce::String (s.fill, 4) + ",\"gaps\":" + juce::String (s.gaps) + ",\"lost\":" + juce::String (s.lost)
+               + ",\"playing\":" + (s.playing ? "true" : "false") + ",\"idle\":" + (still > 6 ? "true" : "false") + "}";
+    };
     server.onStream = [this] (void* d, int n) { return pull (d, n); };
 }
 
 InviteProcessor::~InviteProcessor() { server.stop(); }
 
 //==============================================================================
+juce::String InviteProcessor::findSecret (const juce::String& text)
+{
+    const auto tail = text.fromLastOccurrenceOf ("/invite/#", false, true).trim();
+    int n = 0;
+    while (n < tail.length() && (juce::CharacterFunctions::isLetterOrDigit (tail[n]) || tail[n] == '-' || tail[n] == '_') && tail[n] < 128) ++n;
+    return text.containsIgnoreCase ("/invite/#") && n >= 20 && n <= 40 ? tail.substring (0, n) : juce::String();
+}
+
+bool InviteProcessor::watch (const juce::String& link)
+{
+    const auto found = findSecret (link);
+    if (found.isEmpty()) return false;
+    finish();
+    if (! server.start()) return false;
+    {
+        const juce::ScopedLock sl (lock);
+        watchSecret = found;
+        viewReport.clear();
+    }
+    player.clear();
+    player.setVolume (1.0f);
+    watchingFriend = true;
+    sendChangeMessage();
+    return true;
+}
+
+void InviteProcessor::stopWatching()
+{
+    if (! watchingFriend) return;
+    watchingFriend = false;
+    server.stop();
+    player.clear();
+    {
+        const juce::ScopedLock sl (lock);
+        watchSecret.clear();
+    }
+    sendChangeMessage();
+}
+
+juce::String InviteProcessor::getWatchAddress() const
+{
+    const juce::ScopedLock sl (lock);
+    if (watchSecret.isEmpty()) return {};
+    return "http://127.0.0.1:" + juce::String (server.getPort()) + "/aeth/invite/#" + watchSecret + "." + server.getToken() + (VoxSettings::russian() ? ".ru" : ".en");
+}
+
+juce::String InviteProcessor::getWatchedLink() const
+{
+    const juce::ScopedLock sl (lock);
+    return watchSecret.isEmpty() ? juce::String() : friendPage + ("#" + watchSecret);
+}
+
+juce::String InviteProcessor::getViewReport() const
+{
+    const juce::ScopedLock sl (lock);
+    return viewReport;
+}
+
+void InviteProcessor::note (const juce::String& text)
+{
+    const auto in = juce::JSON::parse (text);
+    if (in.hasProperty ("volume")) player.setVolume ((float) (double) in["volume"]);
+    if ((bool) in["fresh"]) player.clear();
+    if (in.hasProperty ("view"))
+    {
+        const juce::ScopedLock sl (lock);
+        viewReport = in["view"].toString().substring (0, 300);
+    }
+}
+
 bool InviteProcessor::invite()
 {
+    stopWatching();
     if (! server.start()) return false;
     {
         const juce::ScopedLock sl (lock);
@@ -93,6 +175,14 @@ LocalServer::Reply InviteProcessor::page (const juce::String& path)
     if (path == "/head.ttf")     return file ("font/ttf", VoxBinary::InterTight800_ttf, VoxBinary::InterTight800_ttfSize);
     if (path == "/text.ttf")     return file ("font/ttf", VoxBinary::Inter500_ttf, VoxBinary::Inter500_ttfSize);
     if (path == "/bold.ttf")     return file ("font/ttf", VoxBinary::Inter600_ttf, VoxBinary::Inter600_ttfSize);
+    // the friend's page, the very same one as on the site
+    if (path == "/aeth/invite/")          return file ("text/html; charset=utf-8", InvitePages::index_html, InvitePages::index_htmlSize);
+    if (path == "/aeth/invite/link.js")   return file ("text/javascript; charset=utf-8", InvitePages::link_js, InvitePages::link_jsSize);
+    if (path == "/aeth/invite/player.js") return file ("text/javascript; charset=utf-8", InvitePages::player_js, InvitePages::player_jsSize);
+    if (path == "/aeth/img/mist_a.jpg")   return page ("/mist.jpg");
+    if (path == "/aeth/fonts/InterTight-800.woff2") return page ("/head.ttf");       // browsers look at the content, not at the name
+    if (path == "/aeth/fonts/Inter-500.woff2")      return page ("/text.ttf");
+    if (path == "/aeth/fonts/Inter-600.woff2")      return page ("/bold.ttf");
     return { 404, {}, {} };
 }
 
@@ -156,6 +246,8 @@ void InviteProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const float* r = buffer.getReadPointer (channels > 1 ? 1 : 0);
     level[0] = juce::jmax (buffer.getMagnitude (0, 0, n), level[0] * 0.9f);
     level[1] = juce::jmax (buffer.getMagnitude (channels > 1 ? 1 : 0, 0, n), level[1] * 0.9f);
+    if (watchingFriend && ! isNonRealtime())
+        player.render (buffer.getWritePointer (0), channels > 1 ? buffer.getWritePointer (1) : nullptr, n, getSampleRate() > 0.0 ? getSampleRate() : 48000.0);
     if (! listening || isNonRealtime()) return;                    // an export runs faster than real time: nothing for the friend
     int s1, n1, s2, n2;
     fifo.prepareToWrite (n, s1, n1, s2, n2);                       // full: the rest is dropped, the audio thread never waits

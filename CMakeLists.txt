@@ -26,6 +26,11 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Windows: the package Microsoft.Web.WebView2 for the web view in Invite (see .github/workflows/build.yml)
+if(DEFINED ENV{JUCE_WEBVIEW2_PACKAGE_LOCATION} AND NOT DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION)
+    set(JUCE_WEBVIEW2_PACKAGE_LOCATION "$ENV{JUCE_WEBVIEW2_PACKAGE_LOCATION}")
+endif()
+
 # --- Opus decoder: YouTube's audio format (Intake) ---
 include(FetchContent)
 set(OPUS_DISABLE_INTRINSICS ON CACHE BOOL "" FORCE)      # one source set for arm64 + x86_64
@@ -82,6 +87,12 @@ function(voxfx_add_plugin target product_name plugin_code)
     if(NOT DEFINED AETH_VERSION_${_id})
         message(FATAL_ERROR "Add ${_id} to catalog/plugins.json")
     endif()
+    # Linux builds are for tests only and do without the web view
+    if(AETH_NEEDS_WEB AND (WIN32 OR APPLE))
+        set(_web TRUE)
+    else()
+        set(_web FALSE)
+    endif()
     juce_add_plugin(${target}
         VERSION ${AETH_VERSION_${_id}}
         COMPANY_NAME "Aeth"
@@ -97,6 +108,8 @@ function(voxfx_add_plugin target product_name plugin_code)
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
         VST3_CATEGORIES Fx
         AU_MAIN_TYPE kAudioUnitType_Effect
+        NEEDS_WEB_BROWSER ${_web}
+        NEEDS_WEBVIEW2 ${_web}
         COPY_PLUGIN_AFTER_BUILD ${VOXFX_COPY_PLUGINS})
 
     target_sources(${target} PRIVATE ${VOXFX_SHARED_SOURCES} ${ARGN})
@@ -106,7 +119,8 @@ function(voxfx_add_plugin target product_name plugin_code)
     endif()
 
     target_compile_definitions(${target} PUBLIC
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=$<BOOL:${_web}>
+        JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=$<BOOL:${_web}>
         JUCE_USE_CURL=$<IF:$<BOOL:${AETH_NEEDS_HTTPS}>,1,0>
         JUCE_USE_MP3AUDIOFORMAT=$<IF:$<BOOL:${AETH_READS_MP3}>,1,0>
         JUCE_VST3_CAN_REPLACE_VST2=0
@@ -159,15 +173,18 @@ unset(AETH_READS_MP3)
 juce_add_binary_data(InviteData
     HEADER_NAME InvitePages.h
     NAMESPACE InvitePages
-    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js site/invite/link.js)
+    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js site/invite/link.js site/invite/player.js site/invite/index.html)
 set_target_properties(InviteData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 set(INVITE_SOURCES
     invite/LocalServer.cpp
     invite/InviteProcessor.cpp
+    invite/WatchView.cpp
     invite/InviteEditor.cpp)
 set(AETH_EXTRA_LIBS InviteData)
+set(AETH_NEEDS_WEB 1)              # the friend's window inside the plug-in
 voxfx_add_plugin(Invite "Invite" Invt ${INVITE_SOURCES})
 target_include_directories(Invite PRIVATE invite)
+unset(AETH_NEEDS_WEB)
 unset(AETH_EXTRA_LIBS)
 
 # --- Aeth: launcher that installs / updates the plug-ins from the signed online catalog ---
@@ -255,13 +272,24 @@ if(VOXFX_BUILD_TESTS)
     target_link_libraries(VoxFXTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 
-    juce_add_console_app(InviteTest PRODUCT_NAME "InviteTest")
+    if(WIN32 OR APPLE)
+        set(_web TRUE)
+    else()
+        set(_web FALSE)
+    endif()
+    juce_add_console_app(InviteTest PRODUCT_NAME "InviteTest" NEEDS_WEB_BROWSER ${_web} NEEDS_WEBVIEW2 ${_web})
     target_sources(InviteTest PRIVATE tests/InviteTest.cpp ${INVITE_SOURCES} ${VOXFX_SHARED_SOURCES})
     target_include_directories(InviteTest PRIVATE invite shared aeth)
     if(MSVC)
         target_compile_options(InviteTest PRIVATE /utf-8)
     endif()
-    target_compile_definitions(InviteTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    if(WIN32 OR APPLE)
+        target_compile_definitions(InviteTest PRIVATE JUCE_WEB_BROWSER=1 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+        target_link_libraries(InviteTest PRIVATE juce::juce_gui_extra)
+    else()
+        target_compile_definitions(InviteTest PRIVATE JUCE_WEB_BROWSER=0)
+    endif()
+    target_compile_definitions(InviteTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_USE_CURL=0)
     target_link_libraries(InviteTest PRIVATE InviteData VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 

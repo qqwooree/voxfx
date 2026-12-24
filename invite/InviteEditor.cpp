@@ -8,11 +8,43 @@ static const juce::Colour paper { 0xfff4f5f5 };
 //==============================================================================
 ShowCard::ShowCard (InviteProcessor& p)
     : inviteButton (VoxButton::Style::light, { "Invite", "Пригласить" }, {}, 17.0f),
+      watchButton (VoxButton::Style::outlineOnDark, { "Watch a friend", "Смотреть у друга" }, {}, 16.0f),
       copyButton (VoxButton::Style::light, { "Copy the link", "Скопировать ссылку" }, {}, 16.0f),
       pageButton (VoxButton::Style::light, { "Open the page", "Открыть страницу" }, {}, 15.0f),
       stopButton (VoxButton::Style::quietOnDark, { "End the show", "Закончить показ" }, {}, 14.0f),
+      goButton (VoxButton::Style::light, { "Watch", "Смотреть" }, {}, 15.0f),
+      backButton (VoxButton::Style::quietOnDark, { "Back", "Назад" }, {}, 14.0f),
       proc (p)
 {
+    field.setFont (VoxLookAndFeel::font (15.0f));
+    field.setColour (juce::TextEditor::textColourId, paper);
+    field.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    field.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    field.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+    field.setColour (juce::CaretComponent::caretColourId, paper);
+    field.setColour (juce::TextEditor::highlightColourId, paper.withAlpha (0.25f));
+    field.setColour (juce::TextEditor::highlightedTextColourId, paper);
+    field.setIndents (0, 0);
+    field.setBorder ({ 0, 0, 0, 0 });
+    field.setJustification (juce::Justification::centredLeft);
+    field.setInputRestrictions (300);
+    const auto go = [this]
+    {
+        if (onWatch == nullptr || ! onWatch (field.getText()))
+            setProblem ({ "That is not a link from Invite. Ask your friend to copy it once more", "Это не ссылка из Invite. Попроси друга скопировать её ещё раз" });
+    };
+    field.onReturnKey = go;
+    field.onTextChange = [this] { problem = {}; repaint(); };
+    goButton.onClick = go;
+    backButton.onClick = [this] { askForLink (false); };
+    watchButton.onClick = [this]
+    {
+        // the link is usually in the clipboard already
+        const auto text = juce::SystemClipboard::getTextFromClipboard();
+        if (InviteProcessor::findSecret (text).isNotEmpty() && onWatch != nullptr && onWatch (text)) return;
+        askForLink (true);
+    };
+    for (auto* c : std::initializer_list<juce::Component*> { &watchButton, &goButton, &backButton, &field }) addChildComponent (c);
     copyButton.onClick = [this]
     {
         juce::SystemClipboard::copyTextToClipboard (proc.getLink());
@@ -25,11 +57,25 @@ ShowCard::ShowCard (InviteProcessor& p)
     startTimerHz (30);
 }
 
+void ShowCard::askForLink (bool on)
+{
+    asking = on;
+    problem = {};
+    field.clear();
+    refresh();
+    if (on && isShowing()) field.grabKeyboardFocus();
+}
+
 void ShowCard::refresh()
 {
     const auto s = proc.getStatus().stage;
     const bool on = s != Stage::off;
-    inviteButton.setVisible (! on);
+    if (on) asking = false;
+    inviteButton.setVisible (! on && ! asking);
+    watchButton.setVisible (! on && ! asking);
+    for (auto* c : std::initializer_list<juce::Component*> { &field, &goButton, &backButton }) c->setVisible (asking);
+    static const VoxText hint { "Paste the link from your friend", "Вставь ссылку от друга" };
+    field.setTextToShowWhenEmpty (hint.get(), paper.withAlpha (0.45f));
     copyButton.setVisible (s == Stage::live);                       // before that there is nothing to see yet
     copyButton.setText (copiedTicks > 0 ? VoxText { "Copied", "Скопировано" } : VoxText { "Copy the link", "Скопировать ссылку" }, copiedTicks > 0 ? "check" : "");
     pageButton.setVisible (on && s != Stage::live);
@@ -62,7 +108,13 @@ void ShowCard::resized()
                 x += b->getWidth() + 10;
             }
     };
-    centre (r.withTrimmedTop (88).withHeight (64), { &inviteButton, &copyButton, &pageButton }, 54);
+    centre (r.withTrimmedTop (88).withHeight (64), { &inviteButton, &watchButton, &copyButton, &pageButton }, 54);
+    auto line = r.withTrimmedTop (93).withHeight (54).reduced (26, 0);
+    goButton.setBounds (line.removeFromRight (goButton.getIdealWidth() + 14));
+    line.removeFromRight (10);
+    fieldArea = line;
+    field.setBounds (line.reduced (18, 16));
+    backButton.setBounds (r.withTop (r.getBottom() - 43).withHeight (32).withSizeKeepingCentre (backButton.getIdealWidth() + 14, 32));
     centre (r.removeFromBottom (54), { &stopButton }, 32);
 }
 
@@ -82,6 +134,16 @@ void ShowCard::paint (juce::Graphics& g)
     {
         const float h = juce::jmax (2.0f, history[i] * wave.getHeight());
         g.fillRoundedRectangle (wave.getX() + (float) i * step, wave.getCentreY() - h * 0.5f, juce::jmax (1.5f, step - 1.8f), h, 1.0f);
+    }
+    if (asking)
+    {
+        g.setColour (paper.withAlpha (0.10f));
+        g.fillRoundedRectangle (fieldArea.toFloat(), 12.0f);
+        g.setColour (paper.withAlpha (0.35f));
+        g.drawRoundedRectangle (fieldArea.toFloat().reduced (0.5f), 12.0f, 1.0f);
+        g.setColour (juce::Colour (0xfff0a49c));
+        g.setFont (VoxLookAndFeel::font (13.5f));
+        g.drawFittedText (problem.get(), fieldArea.withY (fieldArea.getBottom() + 3).withHeight (20).withRight (goButton.getRight()), juce::Justification::centredLeft, 1, 0.8f);
     }
     if (live)
     {
@@ -106,8 +168,10 @@ InviteEditor::InviteEditor (InviteProcessor& p)
       card (p),
       help ({ { { "Put Invite on the master", "Поставь Invite на мастер" }, { "In the last slot, so your friend hears everything exactly as you do.", "В самый нижний слот: тогда друг услышит всё точно так же, как ты." } },
               { { "Press \"Invite\"", "Нажми «Пригласить»" }, { "A page opens in your browser. Press the button there and choose the FL Studio window.", "В браузере откроется страница. Нажми там кнопку и выбери окно FL Studio." } },
-              { { "Send the link", "Отправь ссылку" }, { "Your friend opens it on a computer or a phone. Nothing to install.", "Друг откроет её на компьютере или телефоне. Ставить ничего не нужно." } },
-              { { "End the show", "Закончи показ" }, { "Press \"End the show\" or close the browser page. After that nobody can see or hear anything.", "Нажми «Закончить показ» или закрой страницу в браузере. После этого никто ничего не видит и не слышит." } } })
+              { { "Send the link", "Отправь ссылку" }, { "With Invite your friend watches in the plug-in: \"Watch a friend\". Without it, in any browser.", "Если у друга есть Invite, он нажмёт «Смотреть у друга» и увидит всё в плагине. Если нет, откроет в браузере." } },
+              { { "End the show", "Закончи показ" }, { "Press \"End the show\" or close the browser page. After that nobody can see or hear anything.", "Нажми «Закончить показ» или закрой страницу в браузере. После этого никто ничего не видит и не слышит." } } }),
+      browserButton (VoxButton::Style::quiet, { "Open in browser", "Открыть в браузере" }, {}, 14.0f),
+      leaveButton (VoxButton::Style::secondary, { "Stop watching", "Закончить просмотр" }, {}, 14.0f)
 {
     setLookAndFeel (&lnf);
     setHint (languageButton, { "Перейти на русский", "Switch to English" });
@@ -125,10 +189,21 @@ InviteEditor::InviteEditor (InviteProcessor& p)
         all (*this);
     };
     helpButton.onClick = [this] { help.setVisible (true); help.toFront (false); };
+    setHint (card.watchButton, { "Your friend sent you a link? Copy it and press here: the window and the sound open in the plug-in", "Друг прислал ссылку? Скопируй её и нажми сюда: окно и звук откроются прямо в плагине" });
+    card.onWatch = [this] (const juce::String& link) { return proc.watch (link); };
+    leaveButton.onClick = [this] { proc.stopWatching(); };
+    browserButton.onClick = [this]
+    {
+        const auto link = proc.getWatchedLink();
+        proc.stopWatching();
+        if (proc.openBrowser != nullptr) proc.openBrowser (link); else juce::Process::openDocument (link, {});
+    };
     card.inviteButton.onClick = [this] { noPort = ! proc.invite(); refreshNow(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &languageButton, &helpButton, &steps, &guide, &card }) addAndMakeVisible (c);
     addChildComponent (help);
+    addChildComponent (browserButton);
+    addChildComponent (leaveButton);
     addMouseListener (this, true);
     setSize (760, 590);
     proc.addChangeListener (this);
@@ -143,8 +218,37 @@ InviteEditor::~InviteEditor()
     setLookAndFeel (nullptr);
 }
 
+void InviteEditor::updateMode()
+{
+    const bool on = proc.isWatching();
+    if (on == (view != nullptr)) return;
+    for (auto* c : std::initializer_list<juce::Component*> { &languageButton, &helpButton, &steps, &guide, &card }) c->setVisible (! on);
+    browserButton.setVisible (on);
+    leaveButton.setVisible (on);
+    help.setVisible (false);
+    if (on)
+    {
+        view = std::make_unique<WatchView> (proc.getWatchAddress());
+        addAndMakeVisible (*view);
+        setResizable (true, true);
+        setResizeLimits (640, 420, 3840, 2400);
+        setSize (viewSize.x, viewSize.y);
+    }
+    else
+    {
+        viewSize = { getWidth(), getHeight() };
+        view.reset();
+        card.askForLink (false);
+        setResizable (false, false);
+        setResizeLimits (760, 590, 760, 590);
+        setSize (760, 590);
+    }
+    resized();
+}
+
 void InviteEditor::refreshNow()
 {
+    updateMode();
     card.refresh();
     updateState();
     repaint();
@@ -162,7 +266,7 @@ void InviteEditor::timerCallback()
 void InviteEditor::updateState()
 {
     struct Say { VoxText title, text; };
-    static const Say off { { "Show your FL to a friend", "Покажи свой FL другу" }, { "Your friend sees the window and hears the master in a browser, by link", "Друг увидит окно и услышит мастер прямо в браузере, по ссылке" } },
+    static const Say off { { "Show your FL or watch a friend's", "Покажи свой FL или посмотри у друга" }, { "The window and the master go straight to the other one, by link", "Окно и мастер идут напрямую от одного к другому, по ссылке" } },
         opening { { "Look at your browser", "Загляни в браузер" }, { "A page is opening there. Choose the FL Studio window on it", "Там открывается страница. Выбери на ней окно FL Studio" } },
         choosing { { "Choose the FL Studio window", "Выбери окно FL Studio" }, { "On the page in your browser. Your friend sees only that window", "На странице в браузере. Друг увидит только это окно" } },
         waiting { { "Send the link to your friend", "Отправь ссылку другу" }, { "Press \"Copy the link\" and send it, for example on Telegram", "Нажми «Скопировать ссылку» и отправь, например в Telegram" } },
@@ -199,12 +303,26 @@ void InviteEditor::paint (juce::Graphics& g)
         g.setGradientFill ({ theme.bg.withAlpha (0.0f), 0.0f, 40.0f, theme.bg, 0.0f, 190.0f, false });
         g.fillRect (0, 0, getWidth(), 190);
     }
+    if (view != nullptr)
+    {
+        g.setColour (theme.ink);
+        for (auto* d : inviteLogo) g.fillPath (juce::Drawable::parseSVGPath (d), juce::AffineTransform::scale (0.11f).translated (27.0f, 24.0f));
+        static const VoxText title { "Your friend's FL", "FL друга" };
+        g.setFont (VoxLookAndFeel::display (19.0f));
+        g.drawText (title.get(), 48, 6, 200, 36, juce::Justification::centredLeft);
+        static const VoxText sound { "The sound comes out of this plug-in", "Звук идёт из этого плагина" };
+        g.setColour (theme.inkSoft);
+        g.setFont (VoxLookAndFeel::font (13.5f));
+        const int from = 48 + (int) juce::GlyphArrangement::getStringWidth (VoxLookAndFeel::display (19.0f), title.get()) + 14;
+        if (browserButton.getX() - from > 150) g.drawFittedText (sound.get(), from, 7, browserButton.getX() - from - 10, 36, juce::Justification::centredLeft, 1, 0.8f);
+        return;
+    }
     g.setColour (theme.ink);
     for (auto* d : inviteLogo) g.fillPath (juce::Drawable::parseSVGPath (d), juce::AffineTransform::scale (0.19f).translated (45.0f, 38.0f));
     const auto nameFont = VoxLookAndFeel::display (27.0f);
     g.setFont (nameFont);
     g.drawText ("Invite", 76, 20, 200, 36, juce::Justification::centredLeft);
-    static const VoxText tagline { "Your FL in a friend's browser, picture and sound", "Твой FL в браузере у друга, с картинкой и звуком" };
+    static const VoxText tagline { "FL Studio for two, picture and sound", "FL Studio на двоих, с картинкой и звуком" };
     const int x = 76 + (int) juce::GlyphArrangement::getStringWidth (nameFont, "Invite") + 14;
     g.setColour (theme.inkSoft);
     g.setFont (VoxLookAndFeel::font (14.0f));
@@ -247,6 +365,15 @@ void InviteEditor::paint (juce::Graphics& g)
 void InviteEditor::resized()
 {
     auto r = getLocalBounds();
+    if (view != nullptr)
+    {
+        auto top = r.removeFromTop (48).reduced (10, 7);
+        leaveButton.setBounds (top.removeFromRight (leaveButton.getIdealWidth() + 14));
+        top.removeFromRight (6);
+        browserButton.setBounds (top.removeFromRight (browserButton.getIdealWidth() + 14));
+        view->setBounds (r.withTrimmedBottom (16));                // the web view lies above everything: leave the corner for resizing free
+        return;
+    }
     help.setBounds (r);
     auto h = r.removeFromTop (72).withTrimmedTop (20).withHeight (36).reduced (22, 0);
     helpButton.setBounds (h.removeFromRight (36));
