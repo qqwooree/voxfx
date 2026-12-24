@@ -112,7 +112,9 @@ const heard = async (m, mine) => {
     if (p === pc && channel) channel.send("host", { t: "answer", from: mine, sdp: Aeth.music(p.localDescription.sdp) });
   } catch (e) { console.warn(e); again(); }
 };
+const report = () => { if (inside && node) node.port.postMessage({ view: `live ${video.videoWidth}x${video.videoHeight} at ${video.currentTime.toFixed(0)} s, sound pieces ${got}, ${$("stats").textContent}` }); };
 const measure = async () => {
+  report();
   if (!pc || !live) return; if (dc && dc.readyState === "open") dc.send(JSON.stringify({ ping: performance.now() }));
   const now = {}; (await pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") now[r.kind] = r; });
   // sound is sent without a break, even silence: two seconds of nothing mean that the other side is gone

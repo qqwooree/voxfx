@@ -2,7 +2,7 @@
 //   InviteTest <folder for snapshots> [seconds] [sample rate]
 //   InviteTest watch <folder> <link> <seconds>   the friend's plug-in; prints "WATCH <address>" for a browser that plays its view,
 //                                                records what the plug-in puts out into <folder>/watch.f32
-//   InviteTest view <folder>                     opens the real view in a real window and prints what it can do
+//   InviteTest view <folder> [<link> <seconds>]  the same in a real window with the real web view (tests/invite_view.js)
 //   Prints "PAGE <address>" for the browser test (tests/invite_check.js), which plays the user and the friend.
 //   Signal: 440 Hz left, 660 Hz right, once a second a loud 2 ms tick on both sides at a whole second of the clock.
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -170,13 +170,12 @@ static int watchMain (int argc, char** argv)
         std::cout << "web view available: " << (WatchView::isAvailable() ? "yes" : "no") << std::endl;
     }
     const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) seconds * 1000;
-    juce::String report;
+    juce::String report, first;
     while (juce::Time::getMillisecondCounter() < until && ! dir.getChildFile ("quit_watch").exists())
     {
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
-        if (report != proc.getViewReport()) { report = proc.getViewReport(); std::cout << "VIEW " << report << std::endl; if (real) break; }
+        if (report != proc.getViewReport()) { report = proc.getViewReport(); std::cout << "VIEW " << report << std::endl; if (first.isEmpty()) first = report; if (real && argc < 4) break; }
     }
-    if (real) juce::MessageManager::getInstance()->runDispatchLoopUntil (8000);          // let it draw
     dir.getChildFile ("quit_watch").deleteFile();
     card.stopThread (1000);
     juce::File f (dir.getChildFile ("watch.f32"));
@@ -184,7 +183,7 @@ static int watchMain (int argc, char** argv)
     std::cout << "CLOCK " << card.clock << std::endl;
     window.reset();
     proc.stopWatching();
-    return ! real || (report.contains ("secure=true") && report.contains ("rtc=true") && report.contains ("keys=true")) ? 0 : 1;
+    return ! real || (first.contains ("secure=true") && first.contains ("rtc=true") && first.contains ("keys=true")) ? 0 : 1;
 }
 
 int main (int argc, char** argv)

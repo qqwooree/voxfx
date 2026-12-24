@@ -27,7 +27,7 @@ else()
 endif()
 
 # Windows: the package Microsoft.Web.WebView2 for the web view in Invite (see .github/workflows/build.yml)
-if(DEFINED ENV{JUCE_WEBVIEW2_PACKAGE_LOCATION} AND NOT DEFINED JUCE_WEBVIEW2_PACKAGE_LOCATION)
+if(DEFINED ENV{JUCE_WEBVIEW2_PACKAGE_LOCATION} AND NOT JUCE_WEBVIEW2_PACKAGE_LOCATION)   # JUCE itself defines it as empty
     set(JUCE_WEBVIEW2_PACKAGE_LOCATION "$ENV{JUCE_WEBVIEW2_PACKAGE_LOCATION}")
 endif()
 
