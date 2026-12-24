@@ -18,5 +18,7 @@ jobs:
           $env:NODE_PATH = "$PWD/m/node_modules"; $env:PW_CHANNEL = "chrome"
           Write-Host "== as is"; node tests/picture_delay.js now motion vp8
           $env:FRIEND_FLAGS = "--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/"
-          Write-Host "== friend shows at once"; node tests/picture_delay.js now motion vp8 h265
+          Write-Host "== friend shows at once"; node tests/picture_delay.js now vp8
+          $env:PW_CHANNEL = "msedge"; Write-Host "== friend shows at once, Edge"; node tests/picture_delay.js now
+          $env:FRIEND_FLAGS = ""; Write-Host "== as is, Edge"; node tests/picture_delay.js now
           exit 0

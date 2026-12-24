@@ -101,6 +101,7 @@ const openSound = async () => {
   node.port.onmessage = ({ data }) => { player = data; if (data.peak > .0005) heard = performance.now(); $("meter").style.width = Math.min(100, Math.max(0, 100 + 20 * Math.log10(data.peak + 1e-6) * 1.8)) + "%"; };
   context.track = out.stream.getAudioTracks()[0]; context.track.contentHint = "music"; await context.resume();
 };
+// Both ways treat the window as text and lines. As a film ("motion") the browser would fill the connection, and pictures would queue up.
 const tune = async f => {
   for (const s of f.pc.getSenders()) {
     if (!s.track) continue; const p = s.getParameters(); if (!p.encodings || !p.encodings.length) continue;
@@ -110,17 +111,18 @@ const tune = async f => {
   }
 };
 const ways = () => worker.postMessage({ direct: [...friends.values()].some(f => f.fast) });
-const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); for (const l of f.lanes) l.pc.close(); ways(); show(); };
+const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); if (f.stamp) f.stamp.terminate(); for (const l of f.lanes) l.pc.close(); ways(); show(); };
 const meet = async id => {
   if (friends.has(id)) { const f = friends.get(id); if (f.offer) channel.send(id, f.offer); return; }
   if (friends.size >= maxFriends) { channel.send(id, { t: "full" }); return; }
   const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, lanes: [], dc: pc.createDataChannel("talk"), sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0, priority: "high" }) }; f.sound.binaryType = "arraybuffer"; friends.set(id, f);
   /* two streams: the picture must not wait for the sound */ pc.addTrack(context.track, new MediaStream([context.track])); f.video = pc.addTrack(media.getVideoTracks()[0], new MediaStream([media.getVideoTracks()[0]]));
+  if (window.RTCRtpScriptTransform) try { f.stamp = new Worker("/stamp.js"); f.video.transform = new RTCRtpScriptTransform(f.stamp, {}); } catch (e) {}
   try {   // H.264 first: most computers encode it in hardware, FL keeps the processor for itself
     const v = pc.getTransceivers().find(x => x.sender === f.video), all = RTCRtpSender.getCapabilities("video").codecs, rank = c => /h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3;
     v.setCodecPreferences([...all].sort((a, b) => rank(a) - rank(b)));
   } catch (e) {}
-  f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if (m.lanes) moreLanes(f); if (m.lane && f.lanes[m.lane - 1]) f.lanes[m.lane - 1].answer(m.sdp); if ("fast" in m) { f.fast = !!m.fast; f.twice = !!m.twice; ways(); } if (m.bye) drop(id); } catch (e) {} };
+  f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if (m.numbers && f.stamp) f.stamp.postMessage(1); if (m.lanes) moreLanes(f); if (m.lane && f.lanes[m.lane - 1]) f.lanes[m.lane - 1].answer(m.sdp); if ("fast" in m) { f.fast = !!m.fast; f.twice = !!m.twice; ways(); } if (m.bye) drop(id); } catch (e) {} };
   const calm = Aeth.wait(30000, () => f.on || drop(id));
   pc.onconnectionstatechange = () => { f.on = pc.connectionState === "connected"; if (f.on) { calm(); f.offer = null; tune(f); } if (pc.connectionState === "failed") drop(id); if (pc.connectionState === "disconnected") Aeth.wait(8000, () => pc.connectionState === "disconnected" && drop(id)); show(); };
   await pc.setLocalDescription(await pc.createOffer()); await Aeth.gathered(pc); if (friends.get(id) !== f) return;
@@ -139,7 +141,7 @@ $("pick").onclick = async () => {
     startSound();      // needs the click, too
     got = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window", frameRate: { ideal: 60, max: 60 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "exclude" });
   } catch (e) { note = e.name !== "NotAllowedError" ? t.failed : /system/i.test(e.message) ? t.denied : t.noWindow; console.warn(e.name, e.message); return show(); }
-  note = ""; await startSound(); const track = got.getVideoTracks()[0], old = media; track.contentHint = mode; media = got; $("view").srcObject = got;
+  note = ""; await startSound(); const track = got.getVideoTracks()[0], old = media; track.contentHint = "detail"; media = got; $("view").srcObject = got;
   track.onended = () => { if (media === got) finish("ended"), bye("stop"); };
   for (const f of friends.values()) f.video.replaceTrack(track); if (old) old.getTracks().forEach(x => { x.onended = null; x.stop(); });
   if (!channel) { channel = await Aeth.Channel.open(secret, "host", heardFrom, show); channel.since = performance.now(); }
@@ -148,7 +150,7 @@ $("pick").onclick = async () => {
 const bye = how => { try { fetch("/state", { method: "POST", keepalive: true, headers: { "X-Aeth": token }, body: JSON.stringify({ page, [how]: true }) }); } catch (e) {} };
 $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("link").value); } catch (e) { $("link").select(); document.execCommand("copy"); } $("copy").textContent = t.copied; setTimeout(() => $("copy").textContent = t.copy, 1800); };
 $("stop").onclick = () => { finish("ended"); bye("stop"); };
-$("sharp").onclick = $("smooth").onclick = ev => { mode = ev.target.id === "sharp" ? "detail" : "motion"; media.getVideoTracks()[0].contentHint = mode; for (const f of friends.values()) tune(f); show(); };
+$("sharp").onclick = $("smooth").onclick = ev => { mode = ev.target.id === "sharp" ? "detail" : "motion"; for (const f of friends.values()) tune(f); show(); };
 addEventListener("pagehide", () => { if (!over) { finish("left"); bye("left"); } });
 if (token) { worker.postMessage({ start: { token, page } }); show(); } else finish("bad");
 </script></body></html>

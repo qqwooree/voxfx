@@ -24,6 +24,20 @@ else()
         GIT_TAG 8.0.4
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(JUCE)
+    # JUCE has no way to pass options to the browser inside the window. The friend's window in Invite needs one: browsers hold a
+    # moving picture back to make it look smooth, up to a tenth of a second; this one is to show every picture at once.
+    set(_view "${juce_SOURCE_DIR}/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp")
+    set(_make "auto webViewOptions = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();")
+    set(_flag "webViewOptions->put_AdditionalBrowserArguments (L\"--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/\")\;")
+    file(READ "${_view}" _code)
+    if(NOT _code MATCHES "ForcePlayoutDelay")
+        string(FIND "${_code}" "${_make}" _found)
+        if(_found EQUAL -1)
+            message(FATAL_ERROR "JUCE creates the web view in another way now: look at the option for Invite")
+        endif()
+        string(REPLACE "${_make}" "${_make}\n        ${_flag}" _code "${_code}")
+        file(WRITE "${_view}" "${_code}")
+    endif()
 endif()
 
 # Windows: the package Microsoft.Web.WebView2 for the web view in Invite (see .github/workflows/build.yml)
@@ -173,7 +187,7 @@ unset(AETH_READS_MP3)
 juce_add_binary_data(InviteData
     HEADER_NAME InvitePages.h
     NAMESPACE InvitePages
-    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js site/invite/link.js site/invite/player.js site/invite/index.html)
+    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js invite/web/stamp.js site/invite/link.js site/invite/player.js site/invite/picture.js site/invite/index.html)
 set_target_properties(InviteData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 set(INVITE_SOURCES
     invite/LocalServer.cpp
