@@ -21,3 +21,11 @@
 
 В `logos.json` нужен ещё ключ `intake`: три контура из `intake/IntakeLogo.h`.
 Запись голоса в репозиторий не кладём: он публичный.
+
+## Ролик про Invite (`invite`)
+
+1. Снимки окна делает тест Invite (`ui_1_off`, `ui_3_choosing`, `ui_4_waiting`, `ui_11_watch`): положить в `sh/` как `v_off`, `v_choose`, `v_wait`, `v_watch`.
+2. `invite_mix.py` пишет музыку `a/invite.wav` и `invite.json` (громкость по кадрам и клики в проекте). `invite.json` положить рядом со страницей.
+3. `render.sh invite 1080x1080 invite_1080x1080` и то же для `1080x1920`.
+
+Проект в окнах нарисован в `index.html` (функция `daw`): это не снимок FL Studio. Он играет те же удары, что и музыка.

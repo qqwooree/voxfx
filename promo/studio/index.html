@@ -9,7 +9,8 @@ async function setup(n,w,h){name=n;W=w;H=h;vert=H>W;U=W/1080;c.width=W;c.height=
  V=await(await fetch('videos.json')).json();logos=await(await fetch('logos.json')).json();cur=await(await fetch('cursor.json')).json();
  let b=0;secs=V[n].map(s=>{const o={k:s[0],n:s[1],a:s[2],b,t:b*BAR,d:s[1]*BAR};b+=s[1];return o});
  if(n=='voice'){VO=await(await fetch('voice.json')).json();cur2=await(await fetch('cursor2.json')).json()}
- const l=n=='voice'?['r_pick','r_base','r_gun','i_pick','i_base','k_empty','k_load','k_ready']:['r_none','i_none','r_init_src','r_init_out','r_gun_out','r_phone_out','r_dreamy_out','i_src','i_out'];
+ if(n=='invite')IN=await(await fetch('invite.json')).json();
+ const l=n=='invite'?['v_off','v_choose','v_wait','v_watch']:n=='voice'?['r_pick','r_base','r_gun','i_pick','i_base','k_empty','k_load','k_ready']:['r_none','i_none','r_init_src','r_init_out','r_gun_out','r_phone_out','r_dreamy_out','i_src','i_out'];
  await Promise.all([...l.map(x=>load(x,`sh/${x}.png`)),load('mist','mist_a.jpg'),load('fog','fog.png'),document.fonts.load('800 50px T'),document.fonts.load('600 50px I')]);
  for(const k in logos)ps[k]=logos[k].map(d=>new Path2D(d));
  ps.box=logos.retakeShards.map(d=>{const v=d.match(/-?[\d.]+/g).map(Number);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(let i=0;i<v.length;i+=2){x0=Math.min(x0,v[i]);x1=Math.max(x1,v[i]);y0=Math.min(y0,v[i+1]);y1=Math.max(y1,v[i+1])}return[(x0+x1)/2,(y0+y1)/2]});
@@ -148,6 +149,68 @@ Object.assign(S,{
  v_end(t,s){const T=t+s.t,k=vert?1.15:1,cy=H/2;bg(T);['retake','inhale','intake'].forEach((m,i)=>logo3(m,W/2+(i-1)*190*U*k,cy-285*U*k,60*U*k*out(r01(t,.25+i*.12,.95+i*.12)),1.1*Math.exp(-Math.max(0,t-.25-i*.12)*2.6),i));
   lockup(W/2,cy-95*U*k,80*U*k,t+.02);const sz=74*U*k;spoken(['Будь ближе','к своему звуку'],VO.words.findIndex(x=>x[0]=='будь'),T,cy+120*U*k,sz);
   pill('t.me/qqwooree',W/2,cy+330*U*k,34*U*k,spring(r01(t,2.75,3.75)));g.globalAlpha=r01(t,3.1,3.7);font(26*U*k,500,'I');g.textAlign='center';g.fillStyle=GREY;g.fillText('Windows · macOS · VST3 · AU',W/2,cy+425*U*k);g.globalAlpha=1}
+});
+// ---------- Invite. The project in the windows is a drawing of our own, it plays exactly what is heard (invite_mix.py writes invite.json)
+let IN,layer;const envI=T=>{const e=IN.env,i=cl(T*60,0,e.length-1.01),a=Math.floor(i);return mix(e[a],e[a+1],i-a)};
+const DW=1120,DH=630,TONE=['#a9c0b2','#d0bd9b','#aab7cc','#c9a8a2','#b9aecb','#9fc0c4'],ROWS=['Бочка','Хлопок','Хэт','Перк','Бас','Клавиши'];
+const stepOn=(r,c,bar,T)=>r==0?(bar%2?[0,10]:[0,6,11]).includes(c):r==1?c==8:r==2?c%2==0:r==3?IN.steps.some(q=>q[1]==c&&T>=q[0]):r==4?(bar%2?[0,10]:[0,6,11]).includes(c):bar%2?[0,3,6,10,13].includes(c):[0,3,6,10,13].includes(c);
+const colX=c=>116+c*19.6+(c>>2)*5,rowY=r=>86+r*52;
+function daw(x,y,w,T,o={}){const s=w/DW,b=T/B,bar=Math.floor(b/4),st=Math.floor((b%4)*4),on=T<secs[secs.length-1].t;g.save();g.translate(x,y);g.scale(s,s);g.beginPath();g.rect(0,0,DW,o.h||DH);g.clip();
+ const box=(a,b_,c_,d,f,r=8)=>{g.fillStyle=f;rr(a,b_,c_,d,r);g.fill()},txt=(q,a,b_,z,f,wt=600,al='left')=>{g.font=`${wt} ${z}px I`;g.letterSpacing='0px';g.textAlign=al;g.fillStyle=f;g.fillText(q,a,b_)};
+ g.fillStyle='#2b302e';g.fillRect(0,0,DW,DH+400);g.fillStyle='#383e3b';g.fillRect(0,0,DW,44);
+ g.fillStyle='#e6eae7';g.beginPath();g.moveTo(20,13);g.lineTo(37,22);g.lineTo(20,31);g.fill();box(52,14,16,16,'#7d8681',3);box(92,9,74,26,'#232826',6);txt('141',129,28,17,'#e6eae7',700,'middle'==0?'left':'center');box(178,9,96,26,'#232826',6);txt(`${bar%8+1} : ${Math.floor(b%4)+1}`,226,28,17,'#e6eae7',700,'center');txt('Мой бит',DW-22,28,16,'#a8b0ac',600,'right');
+ // rack
+ box(14,56,440,336,'#363c39');for(let r=0;r<6;r++){const Y=rowY(r),hit=stepOn(r,st,bar,T)?Math.exp(-((b*4)%1)*2.4):0;box(24,Y,82,34,'#454c48',7);g.globalAlpha=.25+.75*hit;box(24,Y,5,34,TONE[r],2);g.globalAlpha=1;txt(ROWS[r],37,Y+22,13.5,'#dfe4e1',600);
+  for(let c=0;c<16;c++){const q=stepOn(r,c,bar,T),now=c==st;box(colX(c),Y+3,15.5,28,q?TONE[r]:(c>>2)%2?'#4b534f':'#434a46',4);if(now){g.globalAlpha=q?.75*(1-((b*4)%1)*.8):.16;box(colX(c),Y+3,15.5,28,'#ffffff',4);g.globalAlpha=1}
+   if(r==3)for(const e of IN.steps)if(e[1]==c&&T>=e[0]&&T<e[0]+.6){g.strokeStyle='#fff';g.globalAlpha=1-(T-e[0])/.6;g.lineWidth=2;const m=2+10*out((T-e[0])/.6);rr(colX(c)-m,Y+3-m,15.5+2*m,28+2*m,5+m);g.stroke();g.globalAlpha=1}}}
+ // playlist
+ const PX=468,PW=DW-PX-14,PY=56,PH=336;box(PX,PY,PW,PH,'#313634');g.save();rr(PX,PY,PW,PH,8);g.clip();for(let i=0;i<=16;i++){g.fillStyle=i%4?'rgba(255,255,255,.035)':'rgba(255,255,255,.10)';g.fillRect(PX+i*PW/16,PY,1,PH)}
+ for(let r=0;r<6;r++){const Y=PY+10+r*54,parts=[[0,16],[0,16],[0,16],[4,16],[0,16],[0,16]][r];for(let q=parts[0];q<parts[1];q+=4){const X=PX+q*PW/16+2,cw=PW/4-4;g.globalAlpha=.30;box(X,Y,cw,46,TONE[r],6);g.globalAlpha=.95;box(X,Y,cw,4,TONE[r],2);g.globalAlpha=.85;g.fillStyle=TONE[r];for(let i=0;i<32;i++){const br=i>>4,c=i%16,h=stepOn(r,c,br,T)?1:0;if(!h)continue;const xx=X+4+i*(cw-8)/32;if(r==5)g.fillRect(xx,Y+14+((i*7)%5)*5.4,(cw-8)/32*2.2,4);else if(r==4)g.fillRect(xx,Y+(br?22:32),(cw-8)/32*3.4,5);else g.fillRect(xx,Y+15,(cw-8)/32*.8,r==0?24:r==1?18:12)}g.globalAlpha=1}}
+ const hx=PX+((b/4)%8)/8*PW;const gr=g.createLinearGradient(hx-60,0,hx,0);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(255,255,255,.16)');g.fillStyle=gr;g.fillRect(hx-60,PY,60,PH);g.fillStyle='#fff';g.fillRect(hx-1,PY,2.4,PH);g.restore();
+ // mixer
+ const MY=404,MH=DH-MY-14;box(14,MY,DW-28,MH,'#363c39');for(let i=0;i<14;i++){const X=28+i*76.2,r=i?(i-1)%6:-1;let l=0;for(let k=0;k<5;k++){const q=Math.floor(b*4)-k;if(q>=0&&(r<0||stepOn(r,q%16,Math.floor(q/16),T))&&i<7)l=Math.max(l,Math.exp(-(b*4-q)*(r==4||r==5?.35:.8)))}l=i==0?.35+.6*envI(T):l*[.95,.8,.55,.6,.85,.7][r]||0;l=on?l:0;box(X,MY+12,64,MH-24,'#414844',7);box(X+10,MY+22,10,MH-62,'#262b29',3);const hh=(MH-62)*cl(l);g.fillStyle=i?TONE[r]:'#eef1ef';rr(X+10,MY+22+(MH-62)-hh,10,hh,3);if(hh>1)g.fill();box(X+34,MY+22,5,MH-62,'#262b29',2);box(X+27,MY+22+(MH-74)*[.2,.3,.36,.45,.5,.28,.4][i%7],19,12,'#cfd6d2',3);txt(i?String(i):'M',X+32,MY+MH-20,13,'#a8b0ac',600,'center')}
+ if(o.cur!==0)curs(T);g.restore()}
+function curs(T){let i=0;const K=[[-2,900,300,0]];IN.steps.forEach((e,k)=>{K.push([e[0]-.55,560+k%2*90,330-k*18,0],[e[0],colX(e[1])+8,rowY(3)+18,1],[e[0]+.35,colX(e[1])+8,rowY(3)+18,0],[e[0]+1.0,620+(k%3)*110,300,0])});K.sort((a,b)=>a[0]-b[0]);K.push([99,700,300,0]);while(i<K.length-2&&K[i+1][0]<=T)i++;const e=io(r01(T,K[i][0],K[i+1][0])),c=IN.steps.map(q=>r01(T,q[0],q[0]+.45)).find(x=>x>0&&x<1)||0;pointer(mix(K[i][1],K[i+1][1],e),mix(K[i][2],K[i+1][2],e),1.7,c)}
+function invite(x,y,r,col,T=-1){g.save();g.translate(x,y);g.scale(r/104,r/104);g.fillStyle=col;ps.invite.forEach((p,i)=>{const a=T<0?1:out(r01(T,.05+(2-i)*.13,.6+(2-i)*.13)),k=T<0?0:(1-a)*26;g.save();g.globalAlpha*=a;g.translate(-k,k);g.fill(p);g.restore()});g.restore()}
+function tagI(){const y=vert?165*U:62*U,r=(vert?44:27)*U,fs=(vert?44:30)*U;font(fs,700);const w=g.measureText('Invite').width+r*2.6,x=W/2-w/2;invite(x+r,y,r,LOGO);font(fs,700);g.textAlign='left';g.fillStyle=LOGO;g.fillText('Invite',x+r*2.6,y+fs*.35)}
+function markI(t,go){const p=io(r01(t,go,go+.55)),a=out(r01(t,.1,.6)),r=mix(112,vert?44:27,p)*U,fs=mix(vert?178:172,vert?44:30,p)*U,y=mix(H*.47,vert?165*U:62*U,p);font(fs,mix(800,700,p));const w=g.measureText('Invite').width+r*2.6,x=W/2-w/2;invite(x+r,y,r,LOGO,t);g.save();font(fs,mix(800,700,p));g.textAlign='left';g.fillStyle=LOGO;g.beginPath();g.rect(x+r*2.3,y-fs*.75,w,fs*1.35);g.clip();g.fillText('Invite',x+r*2.6,y+fs*.35+(1-a)*fs*1.2);g.restore();
+ const q=1-io(r01(t,go-.15,go+.1));line('новый плагин Aeth',W/2,H*.47+190*U,54*U,t-.25,{w:600,col:GREY,ex:go-.42})}
+const WI=()=>vert?{x:40*U,y:590*U,w:1000*U,h:776*U}:{x:70*U,y:286*U,w:940*U,h:730*U};
+// a window of the plug-in: 760 x 590 points, the wave in it is drawn live
+function winI(T,rise,K,draw){const q=WI(),[cx,cy,z]=camAt(K,T),s=q.w/760*z,oy=(1-rise)*H*.75;card(q.x,q.y+oy,q.w,q.h,24*U,()=>{const px=cl(q.x+q.w/2-cx*s,q.x+q.w-760*s,q.x),py=cl(q.y+q.h/2-cy*s,q.y+q.h-590*s,q.y)+oy;g.save();g.translate(px,py);g.scale(s,s);g.imageSmoothingQuality='high';draw();g.restore()})}
+const picI=(im,T,a=1,live=1)=>{if(a<=0)return;g.save();g.globalAlpha=Math.min(1,a);g.drawImage(img[im],0,0,760,590);g.fillStyle='#232524';g.fillRect(48,210,664,66);const N=150;g.fillStyle=live?'#e2e6e4':'#7f8582';for(let i=0;i<N;i++){const e=envI(Math.max(0,T-(N-1-i)*.02)),h=Math.max(2,(T<0?0:1)*Math.pow(e,1.5)*52*(.72+.28*Math.sin(i*1.7+Math.floor(T*50)*1.7)));rr(50+i*4.4,243-h/2,2.7,h,1.35);g.fill()}g.restore()};
+const handI=(K,T,cks)=>{const[x,y]=walk(K,T),c=cks.map(c=>r01(T,c,c+.45)).find(x=>x>0&&x<1)||0;g.globalAlpha=r01(T,K[0][0],K[0][0]+.3);pointer(x,y,1.35,c);g.globalAlpha=1};
+const headI=(t,L_)=>L_.forEach((h,i)=>{const e=i<L_.length-1?L_[i+1][0]:h[3];if(t>=h[0]&&t<e+.02)head(0,h[1],h[2],t-h[0],e-h[0]-.12)});
+// the friend's window: the bar of the plug-in on top (from the real one), the project below
+function watch(x,y,w,T,o={}){const s=w/1120;card(x,y,w,s*(48+DH),(o.r||20)*U,()=>{g.imageSmoothingQuality='high';g.drawImage(img.v_watch,0,0,2240,96,x,y,1120*s,48*s);daw(x,y+48*s,w,T,o)})}
+function label(s_,x,y,sz,p,dark){pill(s_,x,y,sz,p,{dark})}
+Object.assign(S,{
+ n_hook(t,s){const T=t+s.t,sz=fit('и слышит твой бит',(vert?116:98)*U,W*.86);bg(T);line('Друг видит твой FL',W/2,(vert?300:128)*U,sz,1,{now:1});line('и слышит твой бит',W/2,(vert?300:128)*U+sz*1.08,sz,1,{now:1});
+  const a=vert?{x:50*U,y:560*U,w:860*U}:{x:44*U,y:318*U,w:640*U},b=vert?{x:170*U,y:1120*U,w:860*U}:{x:396*U,y:600*U,w:640*U},f=Math.sin(T*.9)*5*U;
+  card(a.x,a.y+f,a.w,a.w*DH/DW,20*U,()=>daw(a.x,a.y+f,a.w,T));watch(b.x,b.y-f,b.w,T);
+  const ls=(vert?36:27)*U;label('У тебя',a.x+a.w-(vert?110:84)*U,a.y+f,ls,1,1);label('У друга',b.x+(vert?125:96)*U,b.y-f,ls,1,1);
+  pill('Включи звук',vert?W/2:218*U,(vert?1775:905)*U,(vert?38:29)*U,1,{icon:1})},
+ n_you(t,s){const T=t+s.t,go=.95,c1=2.45,c2=4.75;bg(T);const u=t-go;
+  if(u>0)winI(t,out(r01(u,.1,.95)),[[0,380,295,1],[c1-.7,380,295,1],[c1,380,290,1.03],[c1+.6,380,290,1.03],[c1+1.3,380,295,1],[c2-.7,380,295,1],[c2,380,290,1.03],[7,380,290,1.035]],()=>{picI('v_off',T,1,0);picI('v_choose',T,r01(t,c1+.08,c1+.34),0);picI('v_wait',T,r01(t,c1+1.25,c1+1.55));handI([[go+.5,560,480],[c1,290,315],[c1+.35,290,315],[c1+1.1,520,430],[c2,382,315],[c2+.4,382,315],[7,420,350]],t,[c1,c2])});
+  markI(t,go);headI(t,[[go+.42,'Жмёшь «Пригласить»','и выбираешь окно FL Studio'],[c1+1.2,'Отправляешь ссылку','например, в Телеграме',s.d+1]]);
+  if(t>c2){const p=out(r01(t,c2+.12,c2+.7)),y=(vert?1490:940)*U;pill('Ссылка скопирована',W/2,y+(1-p)*30*U,(vert?40:31)*U,p)}},
+ n_friend(t,s){const T=t+s.t,c=IN.open-s.t,m=io(r01(t,c+.1,c+.85));bg(T);tagI();const q=WI(),e=vert?{x:40*U,y:640*U,w:1000*U}:{x:40*U,y:330*U,w:1000*U};
+  // one and the same window: it grows a little and the picture of the friend comes up in it
+  const A={x:mix(q.x,e.x,m),y:mix(q.y,e.y,m),w:mix(q.w,e.w,m)},ha=mix(q.h,e.w/1120*(48+DH),m),f=io(r01(t,c+.12,c+.5));
+  if(m>=1)watch(e.x,e.y,e.w,T);else card(A.x,A.y,A.w,ha,mix(24,20,m)*U,()=>{g.imageSmoothingQuality='high';if(f<1){g.save();g.translate(A.x,A.y);g.scale(A.w/760,A.w/760);picI('v_off',-1,1,0);handI([[.25,600,480],[c,460,315],[9,460,315]],t,[c]);g.restore()}
+   if(f>0){g.save();const k=A.w/1120;g.globalAlpha=f;if(f<1){if(!layer||layer.width!=W)layer=new OffscreenCanvas(W,H);const old=g,q2=layer.getContext('2d');q2.setTransform(1,0,0,1,0,0);q2.clearRect(0,0,W,H);g=q2;g.imageSmoothingQuality='high';g.drawImage(img.v_watch,0,0,2240,96,A.x,A.y,A.w,48*k);daw(A.x,A.y+48*k,A.w,T,{h:DH+300});g=old;g.drawImage(layer,0,0)}else{g.drawImage(img.v_watch,0,0,2240,96,A.x,A.y,A.w,48*k);daw(A.x,A.y+48*k,A.w,T,{h:DH+300})}g.restore()}});
+  headI(t,[[0,'Друг копирует ссылку','и жмёт «Смотреть у друга»'],[c+.35,'И видит твой FL','прямо в окне плагина, вживую',s.d+1]])},
+ n_sound(t,s){const T=t+s.t;bg(T);tagI();head(0,'Звук как у тебя','друг слышит бит без сжатия',t,99);const x=(vert?60:70)*U,w=W-2*x,h=(vert?330:235)*U,ys=vert?[640*U,1130*U]:[318*U,690*U],p=out(r01(t,0,.7));
+  [0,1].forEach(k=>{const y=ys[k]+(1-p)*H*(.35+.12*k);card(x,y,w,h,24*U,()=>{g.fillStyle='#232524';g.fillRect(x,y,w,h);const N=vert?64:84,cw=(w-80*U)/N;g.fillStyle='#e2e6e4';for(let i=0;i<N;i++){const e=envI(Math.max(0,T-(N-1-i)*.034)),z=Math.max(cw*.5,Math.pow(e,1.5)*h*.68*(.72+.28*Math.sin(i*1.7+Math.floor(T*29.4)*1.7)));rr(x+40*U+i*cw+cw*.2,y+h/2-z/2,cw*.6,z,cw*.3);g.fill()}});label(k?'У друга':'У тебя',x+(vert?130:105)*U,y,(vert?38:28)*U,p,0)});
+  const cy=(ys[0]+h+ys[1])/2+(1-p)*H*.4;for(let i=0;i<3;i++){const f=((t*1.1+i/3)%1);g.globalAlpha=Math.sin(Math.PI*f)*.85*p;g.strokeStyle=INK;g.lineWidth=6*U;g.lineCap=g.lineJoin='round';const yy=cy+(f-.5)*(vert?120:92)*U;g.beginPath();g.moveTo(W/2-20*U,yy-9*U);g.lineTo(W/2,yy+9*U);g.lineTo(W/2+20*U,yy-9*U);g.stroke()}g.globalAlpha=1},
+ n_safe(t,s){const T=t+s.t;bg(T);tagI();head(0,'Друг только смотрит','нажать или поменять ничего не может',t,99);const p=out(r01(t,0,.7)),R=[['Только выбранное окно','переписка и другие программы не видны'],['Смотрит, но не трогает','твой проект остаётся твоим'],['Ссылка на один показ','закончил — и она перестала работать']];
+  const x=(vert?60:80)*U,w=W-2*x,h=(vert?250:196)*U,y0=(vert?640:330)*U,st=h+(vert?38:28)*U;R.forEach((r,i)=>{const q=out(r01(t,.12+i*.32,.85+i*.32)),y=y0+i*st+(1-q)*150*U;g.save();g.globalAlpha=r01(t,.12+i*.32,.42+i*.32);card(x,y,w,h,26*U,()=>{g.fillStyle='rgba(247,249,248,.94)';g.fillRect(x,y,w,h);const cx=x+h*.5,cy=y+h/2,rr_=h*.23,k=io(r01(t,.45+i*.32,.95+i*.32));g.fillStyle=INK;g.beginPath();g.arc(cx,cy,rr_,0,7);g.fill();g.strokeStyle='#f4f5f5';g.lineWidth=rr_*.2;g.lineCap=g.lineJoin='round';g.setLineDash([rr_*1.7*k,99*rr_]);g.beginPath();g.moveTo(cx-rr_*.42,cy+rr_*.04);g.lineTo(cx-rr_*.1,cy+rr_*.36);g.lineTo(cx+rr_*.46,cy-rr_*.32);if(k>.01)g.stroke();g.setLineDash([]);
+   const X=x+h*.95,mw=w-h*1.1;const a=fit(r[0],(vert?56:48)*U,mw);font(a,800);g.textAlign='left';g.fillStyle=INK;g.fillText(r[0],X,cy-(vert?8:6)*U);const b=fit(r[1],(vert?35:29)*U,mw,500,'I');font(b,500,'I');g.fillStyle=GREY;g.fillText(r[1],X,cy+(vert?48:40)*U)});g.restore()})},
+ n_web(t,s){const T=t+s.t;bg(T);tagI();head(0,'Плагина у друга нет?','он откроет ссылку в браузере',t,99);const p=out(r01(t,0,.75)),e=vert?{x:40*U,y:640*U,w:1000*U}:{x:40*U,y:318*U,w:1000*U},k=e.w/1120,y=e.y+(1-p)*H*.7;
+  card(e.x,y,e.w,k*(64+DH),22*U,()=>{g.fillStyle='#e3e6e4';g.fillRect(e.x,y,e.w,64*k);['#c3c8c5','#c3c8c5','#c3c8c5'].forEach((c_,i)=>{g.fillStyle=c_;g.beginPath();g.arc(e.x+(28+i*24)*k,y+32*k,8*k,0,7);g.fill()});g.fillStyle='#f7f9f8';rr(e.x+110*k,y+12*k,700*k,40*k,20*k);g.fill();font(20*k,500,'I');g.textAlign='left';g.fillStyle='#3a3e3c';g.fillText('qqwooree.github.io/aeth/invite',e.x+134*k,y+39*k);daw(e.x,y+64*k,e.w,T)});
+  pill('Ставить ничего не нужно',W/2,(vert?1420:985)*U,(vert?42:32)*U,spring(r01(t,1.0,2.0)))},
+ n_end(t,s){const T=t+s.t,k=vert?1.15:1,cy=H/2;bg(T);invite(W/2,cy-235*U*k,150*U*k,LOGO,t+.12);line('Invite',W/2,cy+85*U*k,180*U*k,t+.05);line('покажи другу свой проект со звуком',W/2,cy+165*U*k,fit('покажи другу свой проект со звуком',48*U*k,W*.86,500,'I'),t-.35,{w:500,f:'I',col:GREY,st:.03});pill('Скоро в Aeth',W/2,cy+275*U*k,38*U*k,spring(r01(t,.9,1.9)));
+  g.globalAlpha=r01(t,1.4,2.0);font(34*U*k,700,'I');g.textAlign='center';g.fillStyle=INK;g.fillText('t.me/qqwooree',W/2,cy+392*U*k);g.globalAlpha=1}
 });
 let pc=null,pk='';
 async function render(t){const at=async x=>{await need(x);g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;const s=[...secs].reverse().find(s=>x>=s.t-1e-6)||secs[0];S[s.k](x-s.t,s)};
