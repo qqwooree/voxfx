@@ -33,6 +33,8 @@ public:
     std::function<void (const void* data, size_t bytes)> onPiece;
     std::function<void (const juce::String&)> onNote;
     std::function<juce::String()> makeNote;
+    std::function<bool (juce::MemoryBlock&, bool& text)> onPush;                               // something to send at once, false: nothing
+    std::function<void()> onGone;                                                              // the page has closed the socket
 
     static juce::String randomText (int bytes);   // from the system's random source, base64url
 
@@ -41,6 +43,7 @@ private:
     void serve (juce::StreamingSocket&);
     void stream (juce::StreamingSocket&);
     void socket (juce::StreamingSocket&, const juce::String& key);
+    static bool sendFrame (juce::StreamingSocket&, const void*, size_t, bool text);
     static bool sendAll (juce::StreamingSocket&, const void*, size_t);
     static void send (juce::StreamingSocket&, const Reply&);
 

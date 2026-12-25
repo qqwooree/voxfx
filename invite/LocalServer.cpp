@@ -169,6 +169,21 @@ static juce::String sha1 (const juce::String& text)
     return juce::Base64::toBase64 (h, 20);
 }
 
+bool LocalServer::sendFrame (juce::StreamingSocket& s, const void* data, size_t size, bool text)
+{
+    juce::uint8 head[10] = { (juce::uint8) (text ? 0x81 : 0x82) };
+    size_t n = 2;
+    if (size < 126) head[1] = (juce::uint8) size;
+    else
+    {
+        const int bytes = size < 65536 ? 2 : 8;
+        head[1] = bytes == 2 ? 126 : 127;
+        for (int i = 0; i < bytes; ++i) head[2 + i] = (juce::uint8) ((juce::uint64) size >> (8 * (bytes - 1 - i)));
+        n += (size_t) bytes;
+    }
+    return sendAll (s, head, n) && sendAll (s, data, size);
+}
+
 void LocalServer::socket (juce::StreamingSocket& s, const juce::String& key)
 {
     const juce::String hello = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
@@ -178,6 +193,7 @@ void LocalServer::socket (juce::StreamingSocket& s, const juce::String& key)
     auto noted = began;
     bool known = false;
     int id = 0;
+    const juce::ScopeGuard gone { [&] { if (known && id == socketId && onGone != nullptr) onGone(); } };
     std::vector<juce::uint8> in;
     in.reserve (65536);
     juce::HeapBlock<char> buffer (16384);
@@ -189,13 +205,12 @@ void LocalServer::socket (juce::StreamingSocket& s, const juce::String& key)
         {
             noted = now;
             const auto note = makeNote != nullptr ? makeNote() : juce::String ("{}");
-            const auto size = note.getNumBytesAsUTF8();
-            if (size > 125) { jassertfalse; return; }
-            juce::uint8 frame[128] = { 0x81, (juce::uint8) size };
-            std::memcpy (frame + 2, note.toRawUTF8(), size);
-            if (! sendAll (s, frame, size + 2)) return;
+            if (! sendFrame (s, note.toRawUTF8(), note.getNumBytesAsUTF8(), true)) return;
         }
-        const int ready = s.waitUntilReady (true, 50);
+        juce::MemoryBlock piece;
+        for (bool text = false; known && onPush != nullptr && onPush (piece, text);)
+            if (! sendFrame (s, piece.getData(), piece.getSize(), text)) return;
+        const int ready = s.waitUntilReady (true, onPush != nullptr ? 12 : 50);
         if (ready < 0) return;
         if (ready == 0) continue;
         const int n = s.read (buffer, 16384, false);

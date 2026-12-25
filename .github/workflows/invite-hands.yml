@@ -1,0 +1,35 @@
+name: Invite hands
+# Can a friend really work in a window on Windows: mouse, knobs, keys, menus? Started by hand.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p wv2/Microsoft.Web.WebView2
+          curl -sSfL -o wv2/p.zip https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.1901.177/microsoft.web.webview2.1.0.1901.177.nupkg
+          echo "464360d5eedcae0e95b0a3fe13c74b496bc9b542980ff8ecebd9ff7ea37ca39e  wv2/p.zip" | sha256sum -c
+          7z x -y -owv2/Microsoft.Web.WebView2 wv2/p.zip > /dev/null
+          export JUCE_WEBVIEW2_PACKAGE_LOCATION=$(cygpath -m "$PWD/wv2")
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel 4 --target InviteTest
+      - name: Control
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          powershell -Command "try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { }"
+          t=$(find build/InviteTest_artefacts -type f -name InviteTest.exe | head -1)
+          mkdir -p m
+          npm install --silent --no-save --prefix m playwright-core@1.49.1
+          node tests/invite_hands.js "$t" m
+      - name: Units
+        if: always()
+        shell: bash
+        timeout-minutes: 4
+        run: $(find build/InviteTest_artefacts -type f -name InviteTest.exe | head -1) unittest

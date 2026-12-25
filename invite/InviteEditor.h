@@ -17,7 +17,7 @@ public:
     void setProblem (VoxText t) { problem = t; repaint(); }
     std::function<bool (const juce::String&)> onWatch;             // false: that was not a link
 
-    VoxButton inviteButton, watchButton, copyButton, pageButton, stopButton, goButton, backButton;
+    VoxButton inviteButton, watchButton, copyButton, pageButton, stopButton, goButton, backButton, handsButton;
     juce::TextEditor field;
 
 private:

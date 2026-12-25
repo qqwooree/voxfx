@@ -3,14 +3,15 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "LocalServer.h"
 #include "DirectPlayer.h"
+#include "HandsPanel.h"
 
 // Invite: lets a friend see FL Studio and hear the master in a browser, by link.
 // The plug-in only listens: it passes the sound through untouched and hands a copy to the page
 // it opens in the user's own browser. That page captures the window the user picks and sends both to the friend.
-class InviteProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster
+class InviteProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::AsyncUpdater
 {
 public:
-    InviteProcessor();
+    explicit InviteProcessor (std::unique_ptr<Desk> desk = Desk::create());
     ~InviteProcessor() override;
 
     enum class Stage { off, opening, choosing, live, lost };       // lost: the page was closed or stopped answering
@@ -29,6 +30,9 @@ public:
     juce::String getWatchAddress() const;                          // what the view inside the plug-in opens
     juce::String getWatchedLink() const;                           // the same for a browser
     juce::String getViewReport() const;                            // what the view says about itself
+
+    RemoteHands hands;                                             // the friend's mouse and keyboard, if the user allows it
+    HandsPanel* getPanel() { return panel.get(); }                 // tests
 
     juce::String getPageAddress() const { return server.getAddress(); }
     std::function<void (const juce::String&)> openBrowser;         // tests
@@ -64,6 +68,8 @@ private:
     int pull (void*, int maxBytes);
 
     void note (const juce::String&);
+    void handleAsyncUpdate() override;          // the little window that asks for permission
+    std::unique_ptr<HandsPanel> panel;
 
     mutable juce::CriticalSection lock;         // status, secrets, page id, report
     juce::String watchSecret, viewReport;

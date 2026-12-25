@@ -14,6 +14,7 @@ ShowCard::ShowCard (InviteProcessor& p)
       stopButton (VoxButton::Style::quietOnDark, { "End the show", "Закончить показ" }, {}, 14.0f),
       goButton (VoxButton::Style::light, { "Watch", "Смотреть" }, {}, 15.0f),
       backButton (VoxButton::Style::quietOnDark, { "Back", "Назад" }, {}, 14.0f),
+      handsButton (VoxButton::Style::light, {}, {}, 16.0f),
       proc (p)
 {
     field.setFont (VoxLookAndFeel::font (15.0f));
@@ -53,6 +54,8 @@ ShowCard::ShowCard (InviteProcessor& p)
     };
     pageButton.onClick = [this] { proc.openPage(); };
     stopButton.onClick = [this] { proc.finish(); };
+    handsButton.onClick = [this] { if (proc.hands.getState() == RemoteHands::State::asked) proc.hands.allow(); else proc.hands.stop(); };
+    addChildComponent (handsButton);
     for (auto* b : { &inviteButton, &copyButton, &pageButton, &stopButton }) addChildComponent (b);
     startTimerHz (30);
 }
@@ -79,6 +82,10 @@ void ShowCard::refresh()
     copyButton.setVisible (s == Stage::live);                       // before that there is nothing to see yet
     copyButton.setText (copiedTicks > 0 ? VoxText { "Copied", "Скопировано" } : VoxText { "Copy the link", "Скопировать ссылку" }, copiedTicks > 0 ? "check" : "");
     pageButton.setVisible (on && s != Stage::live);
+    const auto h = s == Stage::live ? proc.hands.getState() : RemoteHands::State::none;
+    handsButton.setVisible (h != RemoteHands::State::none);
+    handsButton.setText (h == RemoteHands::State::asked ? VoxText { "Allow control", "Разрешить управление" } : VoxText { "Take control back", "Забрать управление" });
+    copyButton.setStyle (h == RemoteHands::State::none ? VoxButton::Style::light : VoxButton::Style::outlineOnDark);
     stopButton.setVisible (on);
     resized();
     repaint();
@@ -108,7 +115,7 @@ void ShowCard::resized()
                 x += b->getWidth() + 10;
             }
     };
-    centre (r.withTrimmedTop (88).withHeight (64), { &inviteButton, &watchButton, &copyButton, &pageButton }, 54);
+    centre (r.withTrimmedTop (88).withHeight (64), { &inviteButton, &watchButton, &handsButton, &copyButton, &pageButton }, 54);
     auto line = r.withTrimmedTop (93).withHeight (54).reduced (26, 0);
     goButton.setBounds (line.removeFromRight (goButton.getIdealWidth() + 14));
     line.removeFromRight (10);
@@ -169,6 +176,7 @@ InviteEditor::InviteEditor (InviteProcessor& p)
       help ({ { { "Put Invite on the master", "Поставь Invite на мастер" }, { "In the last slot, so your friend hears everything exactly as you do.", "В самый нижний слот: тогда друг услышит всё точно так же, как ты." } },
               { { "Press \"Invite\"", "Нажми «Пригласить»" }, { "A page opens in your browser. Press the button there and choose the FL Studio window.", "В браузере откроется страница. Нажми там кнопку и выбери окно FL Studio." } },
               { { "Send the link", "Отправь ссылку" }, { "With Invite your friend watches in the plug-in: \"Watch a friend\". Without it, in any browser.", "Если у друга есть Invite, он нажмёт «Смотреть у друга» и увидит всё в плагине. Если нет, откроет в браузере." } },
+              { { "Give control if you like", "Дай управление, если хочешь" }, { "Your friend presses \"Take control\", you press \"Allow\". After that your friend works in your FL with mouse and keyboard.", "Друг нажмёт «Взять управление», а ты нажмёшь «Разрешить». После этого он работает в твоём FL мышкой и клавишами." } },
               { { "End the show", "Закончи показ" }, { "Press \"End the show\" or close the browser page. After that nobody can see or hear anything.", "Нажми «Закончить показ» или закрой страницу в браузере. После этого никто ничего не видит и не слышит." } } }),
       browserButton (VoxButton::Style::quiet, { "Open in browser", "Открыть в браузере" }, {}, 14.0f),
       leaveButton (VoxButton::Style::secondary, { "Stop watching", "Закончить просмотр" }, {}, 14.0f)
@@ -271,6 +279,8 @@ void InviteEditor::updateState()
         choosing { { "Choose the FL Studio window", "Выбери окно FL Studio" }, { "On the page in your browser. Your friend sees only that window", "На странице в браузере. Друг увидит только это окно" } },
         waiting { { "Send the link to your friend", "Отправь ссылку другу" }, { "Press \"Copy the link\" and send it, for example on Telegram", "Нажми «Скопировать ссылку» и отправь, например в Telegram" } },
         watched { { "Your friend is watching", "Друг смотрит" }, { "Keep the browser page open, and don't minimise the window you show", "Страницу в браузере не закрывай, а окно, которое показываешь, не сворачивай" } },
+        asked { { "Your friend asks for control", "Друг просит управление" }, { "If you allow it, your friend can click and turn knobs in your %HOST. You can end it at any moment", "Разрешишь, и друг сможет работать у тебя в %HOST. Забрать управление можно в любой момент" } },
+        given { { "Your friend is in control", "Друг управляет" }, { "Only inside %HOST. When you move the mouse yourself, your friend waits", "Только в %HOST. Когда ты сам двигаешь мышкой, друг ждёт" } },
         lost { { "The page in the browser is closed", "Страница в браузере закрыта" }, { "The show has stopped. Open the page again: the link stays the same", "Показ остановлен. Открой страницу снова: ссылка останется прежней" } },
         port { { "That did not work", "Не получилось" }, { "Something blocks the connection to the browser. An antivirus may be in the way", "Что-то мешает связаться с браузером. Проверь антивирус" } },
         relay { { "No connection to your friend", "Нет связи с другом" }, { "The invitation server cannot be reached. Check the internet or switch off the VPN", "Сервер приглашений недоступен. Проверь интернет или выключи VPN" } },
@@ -282,7 +292,7 @@ void InviteEditor::updateState()
         case Stage::off:      say = noPort ? &port : &off; break;
         case Stage::opening:  say = &opening; break;
         case Stage::choosing: say = &choosing; break;
-        case Stage::live:     say = s.problem == "relay" ? &relay : stillTicks > 15 ? &silent : s.watching > 0 ? &watched : &waiting; break;
+        case Stage::live:     say = s.problem == "relay" ? &relay : stillTicks > 15 ? &silent : proc.hands.getState() == RemoteHands::State::asked ? &asked : proc.hands.getState() == RemoteHands::State::given ? &given : s.watching > 0 ? &watched : &waiting; break;
         case Stage::lost:     say = &lost; break;
     }
     steps.setCurrent (s.stage == Stage::off ? 0 : s.stage != Stage::live ? 1 : s.watching > 0 ? 3 : 2);
@@ -329,7 +339,7 @@ void InviteEditor::paint (juce::Graphics& g)
     g.drawFittedText (tagline.get(), x, 22, languageButton.getX() - x - 8, 36, juce::Justification::centredLeft, 1, 0.85f);
 
     static const VoxText facts[3][2] = { { { "Only the chosen window", "Только выбранное окно" }, { "Chats and other programs stay hidden", "Переписка и другие программы не видны" } },
-                                         { { "Watch, not touch", "Смотрит, но не трогает" }, { "Your friend can't press or change anything", "Нажать или поменять друг ничего не может" } },
+                                         { { "Control only if you allow it", "Управляет, если разрешишь" }, { "Your friend asks, you say yes or no", "Друг просит управление, а ты решаешь" } },
                                          { { "The link is for one show", "Ссылка на один показ" }, { "End the show and it stops working", "Закончишь показ, и она перестанет работать" } } };
     auto row = factsArea;
     const int w = (row.getWidth() - 24) / 3;

@@ -191,6 +191,9 @@ juce_add_binary_data(InviteData
 set_target_properties(InviteData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 set(INVITE_SOURCES
     invite/LocalServer.cpp
+    invite/RemoteHands.cpp
+    invite/Desk.cpp
+    invite/HandsPanel.cpp
     invite/InviteProcessor.cpp
     invite/WatchView.cpp
     invite/InviteEditor.cpp)

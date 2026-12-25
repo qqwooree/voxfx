@@ -38,6 +38,36 @@ const words = {
 let t = navigator.language.startsWith("ru") ? words.ru : words.en, secret = "", rate = 48000, channel = null, context = null, media = null, over = false, mode = "detail", problem = "", heard = 0, player = {}, blocks = 0, blocksAt = performance.now(), note = "";
 const friends = new Map(), worker = new Worker("/feed.js");
 
+// ---- the friend's mouse and keyboard: from the friend straight on to the plug-in, which alone decides what is allowed ----
+const hands = { state: "none", friend: null, sock: null, can: false };
+const toPlug = m => { if (hands.sock && hands.sock.readyState === 1) hands.sock.send(JSON.stringify(m)); };
+const toFriend = (f, m) => { try { f.look.send(m); } catch (e) {} };
+const shot = async data => {                 // a menu of FL as a picture, in parts that fit the channel
+  const f = hands.friend; if (!f || !f.look || f.look.readyState !== "open") return toPlug({ next: 1 });
+  const all = new Uint8Array(data), most = 60000; for (let at = 8; at < all.length; at += most) { const n = Math.min(most, all.length - at), b = new Uint8Array(16 + n), h = new DataView(b.buffer); b.set(all.subarray(0, 8)); h.setUint32(8, all.length - 8, true); h.setUint32(12, at - 8, true); b.set(all.subarray(at, at + n), 16); toFriend(f, b); }
+  for (let i = 0; i < 100 && f.look.readyState === "open" && f.look.bufferedAmount > 60000; i++) await new Promise(r => { f.look.onbufferedamountlow = r; f.look.bufferedAmountLowThreshold = 60000; Aeth.wait(300, r); });
+  toPlug({ next: 1 });
+};
+const pointer = on => { const x = media && media.getVideoTracks()[0]; if (x) x.applyConstraints({ cursor: on ? "always" : "never", frameRate: { ideal: 60, max: 60 } }).catch(() => {}); };   // the friend sees the own arrow, a second one would only trail behind
+const plugLink = () => {
+  if (over || hands.sock) return; const s = hands.sock = new WebSocket(`ws://${location.host}/sound`); s.binaryType = "arraybuffer"; s.onopen = () => s.send(token);
+  s.onmessage = ({ data }) => {
+    if (data instanceof ArrayBuffer) return shot(data); const m = JSON.parse(data), f = hands.friend; if (!m.hands && !m.why && !m.wins) return;
+    if (m.hands && m.hands !== hands.state) { if (m.hands === "given") pointer(false); else if (hands.state === "given") pointer(true); hands.state = m.hands; }
+    if (f) toFriend(f, data); if (m.hands === "none") hands.friend = null;
+  };
+  s.onclose = () => { if (hands.sock === s) hands.sock = null; if (hands.friend) { toFriend(hands.friend, JSON.stringify({ hands: "none", why: "ended" })); hands.friend = null; hands.state = "none"; } if (!over) Aeth.wait(1500, plugLink); };
+};
+const handsUp = f => { if (hands.friend === f) { toPlug({ unask: 1 }); hands.friend = null; } };
+const fromHands = (f, text) => {
+  let m; try { m = JSON.parse(text); } catch (e) { return; }
+  if (Array.isArray(m)) { if (hands.friend === f && hands.state === "given") toPlug({ h: m }); return; }
+  if (m.give) return handsUp(f), toFriend(f, JSON.stringify({ hands: "none", why: "" }));
+  if (!m.ask) return; if (!hands.can) return toFriend(f, JSON.stringify({ hands: "none", why: "system" })); if (hands.friend && hands.friend !== f) return toFriend(f, JSON.stringify({ hands: "none", why: "taken" }));
+  const x = media.getVideoTracks()[0], kind = x.getSettings().displaySurface; if (kind === "browser" || !hands.sock) return toFriend(f, JSON.stringify({ hands: "none", why: "window" }));
+  hands.friend = f; toPlug({ ask: +(/^window:(\d+)/.exec(x.label) || [0, 0])[1], screen: kind === "monitor" });
+};
+
 let width = 0;
 const show = () => {
   if (over) return;
@@ -57,7 +87,7 @@ const show = () => {
   worker.postMessage({ state: { live, watching: n, problem } });
 };
 const finish = why => {
-  if (over) return; over = true; worker.terminate();
+  if (over) return; over = true; worker.terminate(); if (hands.sock) hands.sock.close();
   for (const f of friends.values()) { try { if (why !== "left" && why !== "replaced") f.dc.send(JSON.stringify({ end: 1 })); } catch (e) {} const close = () => { for (const x of [f, ...f.lanes]) x.pc.close(); }; if (why === "left") close(); else setTimeout(close, 300); }
   if (media) media.getTracks().forEach(x => x.stop()); if (channel) setTimeout(() => channel.close(), 300); if (context) context.close();
   document.title = "Invite"; $("dot").classList.remove("on"); $("title").textContent = why === "replaced" ? t.replaced : why === "bad" ? "Invite" : t.ended; $("text").textContent = why === "replaced" ? t.replacedText : why === "bad" ? t.bad : t.endedText;
@@ -88,7 +118,7 @@ worker.onmessage = ({ data }) => {
   if (data instanceof ArrayBuffer) return deliver(data);
   Aeth.tick();
   if (data.end) return finish(data.end);
-  const s = data.state; t = s.ru ? words.ru : words.en; document.documentElement.lang = s.ru ? "ru" : "en"; secret = s.secret; if (s.rate) rate = s.rate; if (s.blocks !== blocks) { blocks = s.blocks; blocksAt = performance.now(); }
+  const s = data.state; t = s.ru ? words.ru : words.en; document.documentElement.lang = s.ru ? "ru" : "en"; secret = s.secret; hands.can = !!s.hands; if (s.rate) rate = s.rate; if (s.blocks !== blocks) { blocks = s.blocks; blocksAt = performance.now(); }
   $("link").value = s.link; show();
 };
 
@@ -112,11 +142,11 @@ const tune = async f => {
   }
 };
 const ways = () => worker.postMessage({ direct: [...friends.values()].some(f => f.fast) });
-const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); f.pc.close(); for (const l of f.lanes) l.pc.close(); ways(); show(); };
+const drop = id => { const f = friends.get(id); if (!f) return; friends.delete(id); handsUp(f); f.pc.close(); for (const l of f.lanes) l.pc.close(); ways(); show(); };
 const meet = async id => {
   if (friends.has(id)) { const f = friends.get(id); if (f.offer) channel.send(id, f.offer); return; }
   if (friends.size >= maxFriends) { channel.send(id, { t: "full" }); return; }
-  const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, lanes: [], dc: pc.createDataChannel("talk"), sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0, priority: "high" }) }; f.sound.binaryType = "arraybuffer"; friends.set(id, f);
+  const pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" }), f = { pc, on: false, lanes: [], dc: pc.createDataChannel("talk"), sound: pc.createDataChannel("sound", { ordered: false, maxRetransmits: 0, priority: "high" }), look: pc.createDataChannel("hands", { priority: "high" }) }; f.look.onmessage = ev => typeof ev.data === "string" && ev.data.length < 300 && fromHands(f, ev.data); f.look.onopen = () => toFriend(f, JSON.stringify({ hands: "can", can: hands.can })); f.look.onclose = () => handsUp(f); f.sound.binaryType = "arraybuffer"; friends.set(id, f);
   /* two streams: the picture must not wait for the sound */ pc.addTrack(context.track, new MediaStream([context.track])); f.video = pc.addTrack(media.getVideoTracks()[0], new MediaStream([media.getVideoTracks()[0]]));
   try {   // H.264 first: most computers encode it in hardware, FL keeps the processor for itself
     const v = pc.getTransceivers().find(x => x.sender === f.video), all = RTCRtpSender.getCapabilities("video").codecs, rank = c => /h264/i.test(c.mimeType) ? 0 : /vp9/i.test(c.mimeType) ? 1 : /vp8/i.test(c.mimeType) ? 2 : 3;
@@ -124,7 +154,7 @@ const meet = async id => {
   } catch (e) {}
   f.dc.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.ping) f.dc.send(JSON.stringify({ pong: m.ping, feed: player.reserve || 0 })); if (+m.delay) f.delay = +m.delay; if (m.lanes) moreLanes(f); if (m.lane && f.lanes[m.lane - 1]) f.lanes[m.lane - 1].answer(m.sdp); if ("fast" in m) { f.fast = !!m.fast; f.twice = !!m.twice; ways(); } if (m.bye) drop(id); } catch (e) {} };
   const calm = Aeth.wait(30000, () => f.on || drop(id));
-  pc.onconnectionstatechange = () => { f.on = pc.connectionState === "connected"; if (f.on) { calm(); f.offer = null; tune(f); } if (pc.connectionState === "failed") drop(id); if (pc.connectionState === "disconnected") Aeth.wait(8000, () => pc.connectionState === "disconnected" && drop(id)); show(); };
+  pc.onconnectionstatechange = () => { f.on = pc.connectionState === "connected"; if (f.on) { calm(); f.offer = null; tune(f); } if (pc.connectionState === "failed") drop(id); if (pc.connectionState === "disconnected") handsUp(f), toFriend(f, JSON.stringify({ hands: "none", why: "ended" })), Aeth.wait(8000, () => pc.connectionState === "disconnected" && drop(id)); show(); };
   await pc.setLocalDescription(await pc.createOffer()); await Aeth.gathered(pc); if (friends.get(id) !== f) return;
   f.offer = { t: "offer", sdp: Aeth.music(pc.localDescription.sdp) }; channel.send(id, f.offer);
 };
@@ -141,9 +171,9 @@ $("pick").onclick = async () => {
     startSound();      // needs the click, too
     got = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window", frameRate: { ideal: 60, max: 60 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "exclude" });
   } catch (e) { note = e.name !== "NotAllowedError" ? t.failed : /system/i.test(e.message) ? t.denied : t.noWindow; console.warn(e.name, e.message); return show(); }
-  note = ""; await startSound(); const track = got.getVideoTracks()[0], old = media; track.contentHint = "detail"; media = got; $("view").srcObject = got;
+  note = ""; if (hands.friend) { toFriend(hands.friend, JSON.stringify({ hands: "none", why: "ended" })); handsUp(hands.friend); } plugLink(); await startSound(); const track = got.getVideoTracks()[0], old = media; track.contentHint = "detail"; media = got; $("view").srcObject = got;
   track.onended = () => { if (media === got) finish("ended"), bye("stop"); };
-  for (const f of friends.values()) f.video.replaceTrack(track); if (old) old.getTracks().forEach(x => { x.onended = null; x.stop(); });
+  for (const f of friends.values()) f.video.replaceTrack(track); hands.state = "none"; if (old) old.getTracks().forEach(x => { x.onended = null; x.stop(); });
   if (!channel) { channel = await Aeth.Channel.open(secret, "host", heardFrom, show); channel.since = performance.now(); }
   show();
 };

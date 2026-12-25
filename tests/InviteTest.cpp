@@ -3,12 +3,17 @@
 //   InviteTest watch <folder> <link> <seconds>   the friend's plug-in; prints "WATCH <address>" for a browser that plays its view,
 //                                                records what the plug-in puts out into <folder>/watch.f32
 //   InviteTest view <folder> [<link> <seconds>]  the same in a real window with the real web view (tests/invite_view.js)
+//   InviteTest hands <folder> <seconds>          a real window that a friend controls for real (tests/invite_hands.js), Windows only
 //   Prints "PAGE <address>" for the browser test (tests/invite_check.js), which plays the user and the friend.
 //   Signal: 440 Hz left, 660 Hz right, once a second a loud 2 ms tick on both sides at a whole second of the clock.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "InviteEditor.h"
+#include "HandsTest.h"
 #include <iostream>
 #include <csignal>
+#if JUCE_LINUX
+ #include <dlfcn.h>
+#endif
 
 static int failures = 0;
 static void check (bool ok, const juce::String& what)
@@ -186,13 +191,112 @@ static int watchMain (int argc, char** argv)
     return ! real || (first.contains ("secure=true") && first.contains ("rtc=true") && first.contains ("keys=true")) ? 0 : 1;
 }
 
+// stands in for FL: a red square to press, a knob that holds the mouse, a menu, a file dialog, a line to type
+struct Target : juce::Component
+{
+    Target() { setSize (900, 600); setWantsKeyboardFocus (true); }
+    static void got (const juce::String& s) { std::cout << "GOT " << s << std::endl; }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colour (0xff303432));
+        g.setColour (juce::Colour (0xffff0000));
+        g.fillRect (square);
+        g.setColour (juce::Colour (0xff00ff00));
+        g.fillEllipse (knob.toFloat());
+        g.setColour (juce::Colour (0xff0000ff));
+        g.fillRect (file);
+    }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        got ("down " + juce::String (e.x) + " " + juce::String (e.y) + (e.mods.isRightButtonDown() ? " right" : ""));
+        turned = {};
+        if (knob.contains (e.getPosition())) e.source.enableUnboundedMouseMovement (true);
+        if (e.mods.isRightButtonDown())
+        {
+            juce::PopupMenu m;
+            for (int i = 1; i <= 6; ++i) m.addItem (i, "Item number " + juce::String (i));
+            m.showMenuAsync ({}, [] (int r) { got ("menu " + juce::String (r)); });
+        }
+    }
+    void mouseDrag (const juce::MouseEvent& e) override { turned = e.getOffsetFromDragStart(); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        got ("up " + juce::String (e.x) + " " + juce::String (e.y) + " turned " + juce::String (turned.x) + " " + juce::String (turned.y));
+        if (file.contains (e.getPosition()))
+        {
+            chooser = std::make_unique<juce::FileChooser> ("Choose a file");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [] (const juce::FileChooser&) { got ("file closed"); });
+        }
+    }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { got ("wheel " + juce::String (w.deltaY > 0 ? "up" : "down")); }
+    bool keyPressed (const juce::KeyPress& k) override { got ("key " + k.getTextDescription()); return true; }
+    juce::Rectangle<int> square { 700, 400, 60, 60 }, knob { 100, 100, 80, 80 }, file { 100, 400, 60, 60 };
+    juce::Point<int> turned;
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+static int handsMain (char** argv)
+{
+    const juce::File dir (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])));
+    dir.createDirectory();
+    InviteProcessor proc;
+    juce::String opened;
+    proc.openBrowser = [&opened] (const juce::String& a) { opened = a; };
+    proc.setRateAndBufferSizeDetails (48000.0, 512);
+    proc.prepareToPlay (48000.0, 512);
+    Card card (proc, 48000.0, 512);
+    card.startThread();
+    juce::DocumentWindow window ("Aeth control test", juce::Colours::grey, juce::DocumentWindow::allButtons);
+    window.setUsingNativeTitleBar (true);
+    window.setContentOwned (new Target(), true);
+    window.setTopLeftPosition (60, 40);
+    window.setVisible (true);
+    proc.invite();
+    std::cout << "PAGE " << opened << std::endl;
+    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) juce::String (argv[3]).getIntValue() * 1000;
+    while (juce::Time::getMillisecondCounter() < until && ! dir.getChildFile ("quit").exists())
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        const auto word = [&dir] (const char* w) { const auto f = dir.getChildFile (w); const bool is = f.exists(); if (is) f.deleteFile(); return is; };
+        if (word ("allow") && proc.getPanel() != nullptr)
+        {
+            auto& d = proc.hands.getDesk();
+            proc.getPanel()->yes.onClick();
+            const auto a = d.area();
+            std::cout << "AREA " << a.toString() << " outside: " << (d.at ({ a.getRight() + 40, a.getBottom() + 40 }) == Desk::Owner::other ? "stranger" : "ours") << std::endl;
+        }
+        if (word ("panel") && proc.getPanel() != nullptr)
+        {
+            const auto c = proc.getPanel()->getScreenBounds().getCentre();
+            std::cout << "PANEL " << (proc.hands.getDesk().at (c) == Desk::Owner::other ? "stranger" : "ours") << std::endl;
+        }
+        if (word ("jolt")) juce::Desktop::setMousePosition ({ 20, 20 });
+        if (word ("back")) proc.hands.stop();
+    }
+    dir.getChildFile ("quit").deleteFile();
+    card.stopThread (1000);
+    proc.finish();
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
    #if ! JUCE_WINDOWS
     std::signal (SIGPIPE, SIG_IGN);
    #endif
+   #if JUCE_LINUX
+    // a bare X server without a window manager lacks the names JUCE expects for windows of its own
+    if (void* x = dlopen ("libX11.so.6", RTLD_NOW))
+        if (void* display = reinterpret_cast<void* (*) (const char*)> (dlsym (x, "XOpenDisplay")) (nullptr))
+        {
+            for (auto* n : { "WM_PROTOCOLS", "WM_TAKE_FOCUS", "WM_DELETE_WINDOW", "WM_CHANGE_STATE", "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN", "_NET_WM_ALLOWED_ACTIONS", "_NET_WM_STATE_ABOVE", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_WINDOW_TYPE_COMBO", "_KDE_NET_WM_WINDOW_TYPE_OVERRIDE", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER", "_MOTIF_WM_HINTS", "_NET_WM_PID", "_NET_WM_PING", "WM_STATE", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "_NET_WM_ICON" })
+                reinterpret_cast<unsigned long (*) (void*, const char*, int)> (dlsym (x, "XInternAtom")) (display, n, 0);
+            reinterpret_cast<int (*) (void*, int)> (dlsym (x, "XSync")) (display, 0);
+        }
+   #endif
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc > 2 && (juce::String (argv[1]) == "watch" || juce::String (argv[1]) == "view")) { VoxSettings::setRussian (true); return watchMain (argc, argv); }
+    if (argc > 3 && juce::String (argv[1]) == "hands") return handsMain (argv);
     shots = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argc > 1 ? argv[1] : "."));
     shots.createDirectory();
     const double rate = argc > 3 ? juce::String (argv[3]).getDoubleValue() : 48000.0;
@@ -201,7 +305,9 @@ int main (int argc, char** argv)
     VoxSettings::setRussian (true);
     const auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
 
-    InviteProcessor proc;
+    auto paperDesk = std::make_unique<PaperDesk>();
+    auto& desk = *paperDesk;
+    InviteProcessor proc (std::move (paperDesk));
     juce::String opened;
     proc.openBrowser = [&opened] (const juce::String& a) { opened = a; };
     proc.setRateAndBufferSizeDetails (rate, 512);
@@ -245,6 +351,18 @@ int main (int argc, char** argv)
     pump (50);
     check (proc.getStatus().stage == InviteProcessor::Stage::live && proc.getStatus().watching == 1, "stage: the friend is watching");
     snapshot (*editor, "5_live");
+    proc.hands.ask (0, false);
+    pump (100);
+    snapshot (*editor, "12_asked");
+    const auto panelShot = [&] (const char* name) { const auto i = proc.getPanel()->createComponentSnapshot (proc.getPanel()->getLocalBounds(), true, 2.0f); auto f = shots.getChildFile (juce::String ("ui_") + name + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (i, o); };
+    check (proc.getPanel() != nullptr && proc.getPanel()->isOnDesktop() && proc.getPanel()->yes.isVisible(), "the question comes up above all windows");
+    if (proc.getPanel() != nullptr) { panelShot ("13_panel_asked"); proc.getPanel()->yes.onClick(); }
+    pump (100);
+    check (proc.hands.getState() == RemoteHands::State::given && desk.take().contains ("raise"), "one press gives the control");
+    snapshot (*editor, "14_given");
+    if (proc.getPanel() != nullptr) { panelShot ("15_panel_given"); proc.getPanel()->no.onClick(); }
+    pump (100);
+    check (proc.hands.getState() == RemoteHands::State::none && proc.getPanel() == nullptr, "one press takes it back");
     VoxSettings::setRussian (false);
     snapshot (*editor, "6_english");
     VoxSettings::setRussian (true);
@@ -289,6 +407,7 @@ int main (int argc, char** argv)
         check (frames > 1.25 * rate && frames < 1.67 * rate, "sound arrives in real time: " + juce::String (frames) + " frames in 1.5 s");
         check (worst < 0.0001f, "sound is an exact copy without gaps: " + juce::String (worst, 7));
     }
+    testHands ([] (bool ok, const juce::String& what) { check (ok, what); });
     playerTest ("player, good network", 48000.0, 48000.0, 512, 1.0, 0.0, 0.01f, 40.0);
     playerTest ("player, 44.1 to 48 kHz, small blocks", 44100.0, 48000.0, 128, 6.0, 0.0, 0.01f, 40.0);
     playerTest ("player, bad Wi-Fi, 1% lost", 48000.0, 44100.0, 512, 15.0, 0.01, 0.09f, 60.0);
@@ -337,6 +456,8 @@ int main (int argc, char** argv)
         proc.finish();
         check (ask (port, "GET / HTTP/1.1\r\n" + host + "\r\n") == "refused", "after the end nothing listens");
         proc.invite();
+        desk.loud = true;
+        desk.take();
         std::cout << "PAGE " << opened << std::endl;
         const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) seconds * 1000;
         int most = 0;
@@ -345,6 +466,17 @@ int main (int argc, char** argv)
             pump (100);
             const auto s = proc.getStatus();
             if (s.watching > most) { most = s.watching; std::cout << "WATCHING " << most << std::endl; }
+            for (const char* word : { "allow", "back", "menu", "nomenu" })          // what the user does, asked for by the browser test
+            {
+                const auto f = shots.getChildFile (word);
+                if (! f.exists()) continue;
+                f.deleteFile();
+                const juce::String w (word);
+                if (w == "allow" && proc.getPanel() != nullptr) proc.getPanel()->yes.onClick();
+                if (w == "back" && proc.getPanel() != nullptr) proc.getPanel()->no.onClick();
+                if (w == "menu") desk.menus = { { 77, { 420, 230, 160, 240 }, false, false } };
+                if (w == "nomenu") desk.menus.clear();
+            }
             if (shots.getChildFile ("stop").exists()) { shots.getChildFile ("stop").deleteFile(); proc.finish(); std::cout << "FINISHED" << std::endl; }
             if (shots.getChildFile ("quit").exists()) { shots.getChildFile ("quit").deleteFile(); break; }
         }

@@ -4,10 +4,14 @@
 #include "VoxBinary.h"
 #include "VoxText.h"
 
-InviteProcessor::InviteProcessor()
+InviteProcessor::InviteProcessor (std::unique_ptr<Desk> desk)
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      hands (std::move (desk)),
       ring ((size_t) fifoFrames * 2)
 {
+    hands.onChange = [this] { triggerAsyncUpdate(); };
+    server.onPush = [this] (juce::MemoryBlock& b, bool& text) { return ! watchingFriend && hands.pull (b, text); };
+    server.onGone = [this] { if (! watchingFriend) hands.stop(); };
     server.onPage = [this] (const juce::String& path) { return page (path); };
     server.onCall = [this] (const juce::String& path, const juce::String& body) { return call (path, body); };
     server.streamHeaders = [this]
@@ -33,7 +37,21 @@ InviteProcessor::InviteProcessor()
     server.onStream = [this] (void* d, int n) { return pull (d, n); };
 }
 
-InviteProcessor::~InviteProcessor() { server.stop(); }
+InviteProcessor::~InviteProcessor()
+{
+    server.stop();
+    hands.onChange = nullptr;
+    hands.stop();
+    cancelPendingUpdate();
+}
+
+void InviteProcessor::handleAsyncUpdate()
+{
+    if (hands.getState() == RemoteHands::State::none) panel.reset();
+    else if (panel == nullptr) panel = std::make_unique<HandsPanel> (hands);
+    else panel->refresh();
+    sendChangeMessage();
+}
 
 //==============================================================================
 juce::String InviteProcessor::findSecret (const juce::String& text)
@@ -98,6 +116,14 @@ juce::String InviteProcessor::getViewReport() const
 void InviteProcessor::note (const juce::String& text)
 {
     const auto in = juce::JSON::parse (text);
+    if (! watchingFriend)                       // the page of the user: what the friend wants
+    {
+        if (in.hasProperty ("h")) hands.input (in["h"]);
+        if (in.hasProperty ("ask")) hands.ask ((juce::int64) in["ask"], (bool) in["screen"]);
+        if (in.hasProperty ("unask")) hands.stop();
+        if (in.hasProperty ("next")) hands.next();
+        return;
+    }
     if (in.hasProperty ("volume")) player.setVolume ((float) (double) in["volume"]);
     if ((bool) in["fresh"]) player.clear();
     if (in.hasProperty ("view"))
@@ -144,6 +170,7 @@ void InviteProcessor::finish()
         status = {};
     }
     listening = false;
+    hands.stop();
     server.stop();              // the page notices that at once and ends the show
     sendChangeMessage();
 }
@@ -209,6 +236,7 @@ LocalServer::Reply InviteProcessor::call (const juce::String& path, const juce::
             out->setProperty ("rate", juce::roundToInt (rate.load()));
             out->setProperty ("blocks", blocks.load());
             out->setProperty ("ru", VoxSettings::russian());
+            out->setProperty ("hands", hands.available());
             Status now;
             now.stage = (bool) in["live"] ? Stage::live : Stage::choosing;
             now.watching = juce::jlimit (0, 99, (int) in["watching"]);
