@@ -75,8 +75,8 @@
       "released": "2026-12-24",
       "tagline": "FL Studio for two.",
       "tagline_ru": "FL Studio на двоих.",
-      "description": "Put Invite on the master, press the button and send the link. Your friend sees the FL Studio window and hears the master in their own Invite, or in a browser with nothing to install.",
-      "description_ru": "Поставь Invite на мастер, нажми кнопку и отправь ссылку. Друг увидит окно FL Studio и услышит мастер в своём Invite или просто в браузере.",
+      "description": "Put Invite on the master, press the button and send the link. Your friend sees the FL Studio window and hears the master in their own Invite or in a browser, and can take control of your FL with mouse and keyboard if you allow it.",
+      "description_ru": "Поставь Invite на мастер, нажми кнопку и отправь ссылку. Друг увидит твой FL Studio, услышит мастер и, если разрешишь, сможет сам работать в нём мышкой и клавишами.",
       "changelog": "First version.",
       "changelog_ru": "Первая версия.",
       "formats": [
