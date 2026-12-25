@@ -8,7 +8,8 @@ def shelf(x,f,db): lo=sosfilt(butter(1,f,'lp',fs=SR,output='sos'),x,axis=0); ret
 V=json.load(open('videos.json'))['invite']; at={}; n=0
 for s in V: at[s[0]]=n*BAR; n+=s[1]
 L=int((n*BAR+1.6)*SR); OPEN=at['n_friend']+1.62                         # the click on "Watch a friend"
-STEPS=[[.95,4],[2.05,12],[at['n_friend']+2.75,7],[at['n_friend']+3.75,15],[at['n_web']+1.2,10]]   # steps switched on by hand while playing: time, column
+WK=at['n_work']; FADER=[WK+3.75,WK+4.55]                            # the friend turns the keys up
+STEPS=[[.95,4],[2.05,12],[at['n_friend']+3.6,7],[WK+1.1,15],[WK+2.0,10],[WK+2.8,2]]   # steps switched on by hand while playing: time, column
 voc,dr,bs,pd,mel,send=[np.zeros((L,2)) for _ in range(6)]; duck=np.ones(L)
 def put(b,x,t,g=1,pan=0):
     i=int(round(t*SR)); x=x if x.ndim==2 else np.stack([x*(1-max(0,pan)),x*(1+min(0,pan))],1); m=min(len(x),L-i)
@@ -36,6 +37,7 @@ for b in range(0,n,2): last=b>=end; put(pd,pad(CH[(b//2)%2] if not last else CH[
 q=end*BAR; put(dr,kick,q,.8); put(bs,bass(ROOT[0],1.6),q,.6); put(send,clap,q,.1)
 for i,m in enumerate([60,68,72,75,79]): put(mel,keys(m,3.2),q+i*.045,.15,(-.2+.1*i)); put(send,keys(m,3.2),q,.05)
 rev=np.stack([fftconvolve(send[:,c],ir[:,c])[:L] for c in(0,1)],1)*1.1
+x=np.interp(np.arange(L)/SR,FADER,[0,1]); mel=mel*(1+.38*x*x*(3-2*x))[:,None]
 mix=dr*.62+bs*.36+(pd*.85+mel*1.75)*(1-.4*(1-duck))[:,None]+rev
 far=bp(mix,None,1000); far=bp(far,None,2000)
 def ramp(points):
@@ -48,5 +50,5 @@ e=int((L/SR-1.3)*SR); mix[e:]*=np.linspace(1,0,L-e)[:,None]**1.5; mix[:480]*=np.
 mix=mix/np.sqrt((mix**2).mean())*.15; mix=np.where(np.abs(mix)>.55,np.sign(mix)*(.55+.25*np.tanh((np.abs(mix)-.55)/.25)),mix)
 os.makedirs('a',exist_ok=True); sf.write('a/invite.wav',mix.astype('float32'),SR,subtype='PCM_24')
 F=SR//60; en=[float(np.sqrt((mix[i*F:(i+1)*F]**2).mean())) for i in range(L//F)]; mx=np.percentile(en,98); en=[round(min(1.,(v/mx)**.8),3) for v in en]
-json.dump({'env':en,'steps':STEPS,'open':OPEN},open('invite.json','w')); r=lambda x:round(20*np.log10(np.sqrt((x**2).mean())+1e-9),1)
+json.dump({'env':en,'steps':STEPS,'open':OPEN,'fader':FADER},open('invite.json','w')); r=lambda x:round(20*np.log10(np.sqrt((x**2).mean())+1e-9),1)
 print('length',round(L/SR,2),'peak',round(float(np.abs(mix).max()),3),{k:r(v) for k,v in dict(dr=dr*.62,bs=bs*.36,pad=pd*.85,mel=mel*1.75,rev=rev).items()},'open at',round(OPEN,2),at)

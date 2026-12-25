@@ -24,7 +24,7 @@
 
 ## Ролик про Invite (`invite`)
 
-1. Снимки окна делает тест Invite (`ui_1_off`, `ui_3_choosing`, `ui_4_waiting`, `ui_11_watch`): положить в `sh/` как `v_off`, `v_choose`, `v_wait`, `v_watch`.
+1. Снимки окна делает тест Invite (`ui_1_off`, `ui_3_choosing`, `ui_4_waiting`, `ui_11_watch`, `ui_13_panel_asked`, `ui_15_panel_given`): положить в `sh/` как `v_off`, `v_choose`, `v_wait`, `v_watch`, `v_ask`, `v_given`.
 2. `invite_mix.py` пишет музыку `a/invite.wav` и `invite.json` (громкость по кадрам и клики в проекте). `invite.json` положить рядом со страницей.
 3. `render.sh invite 1080x1080 invite_1080x1080` и то же для `1080x1920`.
 
