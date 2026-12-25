@@ -59,9 +59,10 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".woff2": "font/
   const ticks = []; for (let i = 0; i < len; i++) if (Math.abs(l[i] + r[i]) > .95 && (!ticks.length || i - ticks[ticks.length - 1] > s / 2)) ticks.push(i);
   const ad = ticks.map(i => (got.at + (i - 128) * 1000 / s) % 1000), am = ad.sort((a, b) => a - b)[ad.length >> 1]; check(ticks.length >= 7 && am < 160, `delay of the sound ${Math.round(am)} ms (${ticks.length} ticks, ${ad.map(Math.round).join(" ")})`);
   const vd = got.delays.filter(d => d < 3000).sort((a, b) => a - b), vm = vd[vd.length >> 1]; check(vd.length > got.delays.length * .8 && vm < 160, `delay of the picture ${vm} ms, 90% under ${vd[Math.floor(vd.length * .9)]} ms, ${got.w}x${got.h}`); console.log("      friend sees:", got.stats);
-  await friend.evaluate(() => hurry()); for (let i = 0; i < 30 && !(await friend.evaluate(() => quick)); i++) await sleep(200);
-  await sleep(1500); const own = await friend.evaluate(() => { const q = $("quick"), k = new OffscreenCanvas(64, 36), g = k.getContext("2d"), px = s => { g.drawImage(s, 0, 0, 64, 36); return [...g.getImageData(0, 0, 64, 36).data]; }, a = px(q), b = px(video); let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return { quick, shown: !q.hidden, w: q.getBoundingClientRect().width === video.getBoundingClientRect().width, differs: d / a.length }; });
-  check(own.quick && own.shown && own.w && own.differs < 12, "a picture that is held back is shown by the page itself: " + JSON.stringify(own));
+  const codec = async () => friend.evaluate(async () => { const all = await pc.getStats(); let c = ""; all.forEach(r => { if (r.type === "inbound-rtp" && r.kind === "video") c = (all.get(r.codecId) || {}).mimeType; }); return c; }), first = await codec();
+  await host.click("#smooth"); await sleep(2000); const second = await codec(), was = await friend.evaluate(() => video.currentTime); await sleep(500);
+  check(/264/.test(first) && /vp8/i.test(second) && await friend.evaluate(t => video.currentTime > t, was), `sharper and smoother: ${first}, ${second}`);
+  await host.click("#sharp"); await sleep(2000); check(await codec() === first, "and back");
   check(await host.textContent("#watching") === "1", "the user sees one friend"); check(/WATCHING 1/.test(said), "the plug-in knows about the friend");
   const secret = link.split("#")[1], wire = sniffed.map(p => p.topic + p.payload.toString("latin1")).join("|"); check(sniffed.length > 2 && !wire.includes(secret) && !/sdp|candidate|join/.test(wire), `the relay sees only noise (${sniffed.length} messages, largest ${Math.max(...sniffed.map(p => p.payload.length))} bytes)`);
   // a second friend watches in the plug-in; Chromium stands in for the web view of the system

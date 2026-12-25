@@ -172,7 +172,6 @@ LocalServer::Reply InviteProcessor::page (const juce::String& path)
     if (path == "/link.js")      return file ("text/javascript; charset=utf-8", InvitePages::link_js, InvitePages::link_jsSize);
     if (path == "/feed.js")      return file ("text/javascript; charset=utf-8", InvitePages::feed_js, InvitePages::feed_jsSize);
     if (path == "/worklet.js")   return file ("text/javascript; charset=utf-8", InvitePages::worklet_js, InvitePages::worklet_jsSize);
-    if (path == "/stamp.js")     return file ("text/javascript; charset=utf-8", InvitePages::stamp_js, InvitePages::stamp_jsSize);
     if (path == "/mist.jpg")     return file ("image/jpeg", VoxBinary::mist_a_jpg, VoxBinary::mist_a_jpgSize);
     if (path == "/head.ttf")     return file ("font/ttf", VoxBinary::InterTight800_ttf, VoxBinary::InterTight800_ttfSize);
     if (path == "/text.ttf")     return file ("font/ttf", VoxBinary::Inter500_ttf, VoxBinary::Inter500_ttfSize);
@@ -181,7 +180,6 @@ LocalServer::Reply InviteProcessor::page (const juce::String& path)
     if (path == "/aeth/invite/")          return file ("text/html; charset=utf-8", InvitePages::index_html, InvitePages::index_htmlSize);
     if (path == "/aeth/invite/link.js")   return file ("text/javascript; charset=utf-8", InvitePages::link_js, InvitePages::link_jsSize);
     if (path == "/aeth/invite/player.js") return file ("text/javascript; charset=utf-8", InvitePages::player_js, InvitePages::player_jsSize);
-    if (path == "/aeth/invite/picture.js") return file ("text/javascript; charset=utf-8", InvitePages::picture_js, InvitePages::picture_jsSize);
     if (path == "/aeth/img/mist_a.jpg")   return page ("/mist.jpg");
     if (path == "/aeth/fonts/InterTight-800.woff2") return page ("/head.ttf");       // browsers look at the content, not at the name
     if (path == "/aeth/fonts/Inter-500.woff2")      return page ("/text.ttf");

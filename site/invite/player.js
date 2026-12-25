@@ -11,7 +11,7 @@ class Direct extends AudioWorkletProcessor {
   constructor() {
     super();
     this.l = new Float32Array(size); this.r = new Float32Array(size); this.tag = new Float64Array(size).fill(-1);
-    this.stream = -1; this.gaps = 0; this.lost = 0; this.margin = .008; this.volume = 1; this.gain = 0; this.report = 0; this.reset(48000);
+    this.stream = -1; this.gaps = 0; this.lost = 0; this.margin = .010; this.volume = 1; this.gain = 0; this.report = 0; this.reset(48000);
     this.port.onmessage = ({ data }) => { if (data instanceof ArrayBuffer) this.take(data); else this.volume = data.volume; };
   }
   reset(rate) { this.rate = rate; this.end = 0; this.pos = 0; this.playing = false; this.shift = 0; this.lows = []; this.highs = []; this.low = Infinity; this.high = -Infinity; this.count = 0; this.trim = 0; this.started = 0; }
@@ -70,7 +70,7 @@ class Direct extends AudioWorkletProcessor {
     if (this.count > sampleRate / 2) {
       this.lows.push(this.low); this.highs.push(this.high); if (this.lows.length > 40) { this.lows.shift(); this.highs.shift(); } this.low = Infinity; this.high = -Infinity;
       // Even the earliest pieces wait longer than before: not the network but this sound card stood still. What was before no longer counts.
-      if (this.highs.length > 2 && Math.min(...this.highs.slice(-2)) > Math.max(...this.highs.slice(0, -2)) + .012 * sr) { this.lows = this.lows.slice(-1); this.highs = this.highs.slice(-1); } this.count = 0; this.margin = Math.max(.005, this.margin - (this.gaps ? .00002 : .0002));
+      if (this.highs.length > 2 && Math.min(...this.highs.slice(-2)) > Math.max(...this.highs.slice(0, -2)) + .012 * sr) { this.lows = this.lows.slice(-1); this.highs = this.highs.slice(-1); } this.count = 0; this.margin = Math.max(.003, this.margin - .00002);
       const spare = (Math.min(...this.lows) - this.shift) / sr - this.margin;
       this.trim = Math.max(-.002, Math.min(this.started < sampleRate * 15 ? .004 : .002, spare * .15));
       if (spare > .012) this.skip(Math.floor((spare - .002) * sr));

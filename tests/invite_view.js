@@ -14,12 +14,13 @@ const until = async (what, test, seconds) => { for (let i = 0; i < seconds * 5; 
   fs.mkdirSync(path.join(dir, "two"), { recursive: true });
   const two = spawn(bin, ["view", path.join(dir, "two"), link, "70"]); two.stdout.on("data", d => b += d); two.stderr.on("data", d => b += d); const gone = new Promise(r => two.on("exit", r));
   try {
-    await until("answer from the view", () => /VIEW secure/.test(b), 50); await until("picture", () => /VIEW live \w+ [1-9]\d+x/.test(b), 50); await sleep(9000);
+    await until("answer from the view", () => /VIEW secure/.test(b), 50); await until("picture", () => /VIEW live [1-9]\d+x/.test(b), 50); await sleep(9000);
     check(await host.textContent("#watching") === "1", "the user sees the friend");
   } catch (e) { check(false, e.message); }
   fs.writeFileSync(path.join(dir, "two", "quit_watch"), ""); const code = await gone;
   console.log(b.replace(/[#?]\S+/g, "?…").split("\n").filter((x, i, l) => !/VIEW live/.test(x) || i > l.length - 7).join("\n"));
-  check(code === 0, "the web view has all it needs"); check(/VIEW live \w+ 1280x720/.test(b), "the picture arrives in the plug-in");
+  check(code === 0, "the web view has all it needs"); check(/VIEW live 1280x720/.test(b), "the picture arrives in the plug-in");
+  if (process.platform === "win32") { const held = [...b.matchAll(/held (\d+) ms/g)].slice(-4).map(m => +m[1]).sort((x, y) => x - y); check(held.length === 4 && held[2] < 30, "and is shown at once, held back for " + held.join(" ") + " ms"); }
   const raw = fs.readFileSync(path.join(dir, "two", "watch.f32")), f = new Float32Array(raw.buffer, raw.byteOffset, raw.length >> 2), sr = 44100, n = 4410;
   const amp = (ch, fr, i) => { let p = 0, q = 0; for (let k = 0; k < n; k++) { const w = 2 * Math.PI * fr * k / sr, h = .5 - .5 * Math.cos(2 * Math.PI * k / n), v = f[2 * (i + k) + ch] || 0; p += v * Math.cos(w) * h; q += v * Math.sin(w) * h; } return 4 * Math.hypot(p, q) / n; };
   const L = [], R = []; for (let i = f.length / 2 - 6 * sr; i + n < f.length / 2; i += n) { L.push(amp(0, 440, i)); R.push(amp(1, 660, i)); } L.sort((x, y) => x - y); R.sort((x, y) => x - y); const m = L.length >> 1;

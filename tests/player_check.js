@@ -31,5 +31,5 @@ run("1% loss", { loss: .01, jitter: 5, maxDelay: 30, maxHoles: 60 });
 run("1% loss, every piece twice", { loss: .01, jitter: 5, twice: true, maxDelay: 36, maxHoles: 6 });
 run("one hiccup of 150 ms: caught up two seconds later", { stall: 150, maxDelay: 22, maxHoles: 26 });
 run("the sound card stands still for 80 ms", { freeze: 80, maxDelay: 22, maxHoles: 4 });
-run("one hiccup of 60 ms, 44.1 kHz", { stall: 60, src: 44100, maxDelay: 24, maxHoles: 14 });
+run("one hiccup of 60 ms, 44.1 kHz", { stall: 60, src: 44100, maxDelay: 26, maxHoles: 14 });
 console.log(bad ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED"); process.exit(bad ? 1 : 0);

@@ -40,16 +40,6 @@ jobs:
           npm install --silent --no-save --prefix viewtest playwright-core@1.49.1
           node tests/invite_view.js "$t" viewtest
 
-      - name: Open the window, option as a variable (Windows, for comparison)
-        if: always() && runner.os == 'Windows'
-        shell: bash
-        timeout-minutes: 5
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/"
-        run: |
-          t=$(find build/InviteTest_artefacts -type f -name InviteTest.exe | head -1)
-          node tests/invite_view.js "$t" viewtest
-
       - name: Units
         shell: bash
         timeout-minutes: 4

@@ -130,7 +130,7 @@ public:
                 windows = 1;
             }
             count = 0;
-            margin = juce::jmax (0.005, margin - (gaps > 0 ? 0.00002 : 0.0002));      // learns fast while nothing went wrong
+            margin = juce::jmax (0.003, margin - 0.00002);
             double least = lows[0];
             for (int i = 1; i < windows; ++i) least = juce::jmin (least, lows[(size_t) i]);
             const double spare = (least - shift) / sr - margin;
@@ -242,7 +242,7 @@ private:
     std::vector<juce::int64> tag;
     juce::uint32 stream = 0;
     juce::int64 end = 0;
-    double rate = 48000.0, pos = 0.0, trim = 0.0, shift = 0.0, margin = 0.008, low = std::numeric_limits<double>::max(), high = -std::numeric_limits<double>::max();
+    double rate = 48000.0, pos = 0.0, trim = 0.0, shift = 0.0, margin = 0.010, low = std::numeric_limits<double>::max(), high = -std::numeric_limits<double>::max();
     std::array<double, 40> lows {}, highs {};
     int windows = 0, count = 0, started = 0;
     bool playing = false;

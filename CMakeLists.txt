@@ -187,7 +187,7 @@ unset(AETH_READS_MP3)
 juce_add_binary_data(InviteData
     HEADER_NAME InvitePages.h
     NAMESPACE InvitePages
-    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js invite/web/stamp.js site/invite/link.js site/invite/player.js site/invite/picture.js site/invite/index.html)
+    SOURCES invite/web/host.html invite/web/feed.js invite/web/worklet.js site/invite/link.js site/invite/player.js site/invite/index.html)
 set_target_properties(InviteData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 set(INVITE_SOURCES
     invite/LocalServer.cpp

@@ -12,14 +12,14 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 #card h1,#card p{text-wrap:balance}#card{max-width:520px;text-align:center;padding:20px 0 60px}h1{font:800 clamp(30px,6vw,44px)/1.1 Head;letter-spacing:-.02em}#card p{color:#3d403f;margin:14px 0 24px;font-size:17px}
 button{font:600 16px Text,system-ui,sans-serif;border-radius:12px;border:1.5px solid #b3b7b6;background:#fff9;color:#141514;padding:11px 18px;cursor:pointer}button:hover{border-color:#141514}button.main{background:#1c1d1c;color:#f4f5f5;border-color:#1c1d1c;padding:16px 34px;font-size:18px}button:focus-visible{outline:3px solid #14151455;outline-offset:2px}
 #stage{position:fixed;inset:0;overflow:hidden;background:#d3d5d4;touch-action:none;cursor:default}#stage.near{cursor:grab}#stage.near:active{cursor:grabbing}#stage.calm{cursor:none}
-video,#quick{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0}
 .bar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);padding:9px 12px;border-radius:17px;background:#f1f2f2f2;box-shadow:0 10px 34px #0003;font-size:13.5px;color:#3d403f;transition:opacity .25s;touch-action:auto;cursor:default}.bar button{padding:8px 13px;font-size:14.5px}.bar button.on{background:#1c1d1c;border-color:#1c1d1c;color:#f4f5f5}.bar input{width:100px;accent-color:#141514}.calm .bar{opacity:0;pointer-events:none}#stats{padding:0 6px}
 .wait{width:34px;height:34px;border-radius:50%;border:3px solid #14151422;border-top-color:#141514;margin:0 auto 22px;animation:t 1s linear infinite}@keyframes t{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.wait{animation-duration:4s}}
 #stage:fullscreen{background:#1c1d1c}
 </style></head><body>
 <header><a href="../">AETH</a><span>Invite</span></header>
 <main><section id="card"><div class="wait" id="wait" hidden></div><h1 id="title"></h1><p id="text"></p><button class="main" id="go" hidden></button></section>
-<section id="stage" hidden><video id="view" autoplay playsinline></video><canvas id="quick" hidden></canvas><audio id="steady" autoplay></audio><div class="bar" id="bar"><button id="mute"></button><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><button id="way"></button><button id="near"></button><button id="top" hidden></button><button id="full"></button><span id="stats" aria-live="off"></span></div></section></main>
+<section id="stage" hidden><video id="view" autoplay playsinline></video><audio id="steady" autoplay></audio><div class="bar" id="bar"><button id="mute"></button><input type="range" id="volume" min="0" max="1" step="0.01" value="1"><button id="way"></button><button id="near"></button><button id="top" hidden></button><button id="full"></button><span id="stats" aria-live="off"></span></div></section></main>
 <script src="link.js"></script><script>
 "use strict";
 // Inside the plug-in the address is /?secret.token.language instead of /#secret. The sound then goes into the plug-in, not to the browser.
@@ -66,7 +66,7 @@ const choose = on => { fast = !!(on && node); got = 0; missed = []; pauses = [];
 const listen = c => { c.binaryType = "arraybuffer"; c.onmessage = ({ data }) => { if (!node || !fast) return; node.port.postMessage(data, [data]); if (++got === 21) loud(); }; };
 // ---- looking at the window: zoom, move, on top, full screen ----
 let zoom = 1, px = 0, py = 0, quiet = 0;
-const place = () => { const w = innerWidth, h = innerHeight; zoom = Math.max(1, Math.min(8, zoom)); px = Math.min(0, Math.max(w - w * zoom, px)); py = Math.min(0, Math.max(h - h * zoom, py)); $("quick").style.transform = video.style.transform = zoom === 1 ? "" : `translate(${px}px,${py}px) scale(${zoom})`; $("stage").classList.toggle("near", zoom > 1); names(); };
+const place = () => { const w = innerWidth, h = innerHeight; zoom = Math.max(1, Math.min(8, zoom)); px = Math.min(0, Math.max(w - w * zoom, px)); py = Math.min(0, Math.max(h - h * zoom, py)); video.style.transform = zoom === 1 ? "" : `translate(${px}px,${py}px) scale(${zoom})`; $("stage").classList.toggle("near", zoom > 1); names(); };
 const zoomAt = (z, x, y) => { z = Math.max(1, Math.min(8, z)); px = x - (x - px) * z / zoom; py = y - (y - py) * z / zoom; zoom = z; place(); };
 const real = () => { const fit = Math.min(innerWidth / video.videoWidth, innerHeight / video.videoHeight) * devicePixelRatio; return Math.max(1.6, Math.min(8, 1 / fit)) || 2; };   // one pixel of FL is one pixel here
 const names = () => { $("near").textContent = zoom > 1 ? t.whole : t.near; $("way").textContent = fast ? t.fast : t.steady; $("way").title = fast ? t.fastHint : t.steadyHint; $("full").textContent = document.fullscreenElement ? t.small : t.full2; $("mute").textContent = muted ? t.unmute : t.mute; };
@@ -83,13 +83,13 @@ $("stage").onpointerup = $("stage").onpointercancel = e => { fingers.delete(e.po
 $("stage").ondblclick = e => { if (!e.target.closest("#bar")) zoom > 1 ? zoomAt(1, 0, 0) : zoomAt(real(), e.clientX, e.clientY); };
 addEventListener("resize", place); addEventListener("keydown", wake); document.addEventListener("fullscreenchange", names);
 const say = (a, b, busy, button) => { $("title").textContent = a; $("text").textContent = b; $("wait").hidden = !busy; $("go").hidden = !button; $("go").textContent = button || ""; $("card").hidden = false; $("stage").hidden = true; };
-const ended = (a, b, button) => { over = true; plain(); for (const l of lanes) l.close(); lanes = []; clearInterval(asking); clearInterval(stats); if (pc) pc.close(); if (channel) channel.close(); channel = pc = null; live = false; video.srcObject = steady.srcObject = null; got = 0; if (document.fullscreenElement) document.exitFullscreen(); if (document.pictureInPictureElement) document.exitPictureInPicture(); loud(); say(a, b, false, button); };
+const ended = (a, b, button) => { over = true; clearInterval(asking); clearInterval(stats); if (pc) pc.close(); if (channel) channel.close(); channel = pc = null; live = false; video.srcObject = steady.srcObject = null; got = 0; if (document.fullscreenElement) document.exitFullscreen(); if (document.pictureInPictureElement) document.exitPictureInPicture(); loud(); say(a, b, false, button); };
 let lanes = [];             // more connections for the direct sound alone (see deliver in host.html)
 const lane = async m => {
   const l = new RTCPeerConnection({ iceServers: Aeth.ice }), p = pc; lanes.push(l); l.ondatachannel = ev => listen(ev.channel);
   try { await l.setRemoteDescription({ type: "offer", sdp: m.sdp }); await l.setLocalDescription(await l.createAnswer()); await Aeth.gathered(l); if (p === pc) tell({ lane: m.lane, sdp: l.localDescription.sdp }); } catch (e) { l.close(); }
 };
-const leave = () => { live = false; plain(); for (const l of lanes) l.close(); lanes = []; got = 0; loud(); clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
+const leave = () => { live = false; for (const l of lanes) l.close(); lanes = []; got = 0; loud(); clearInterval(stats); if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; } };
 const join = () => {                       // ask to be let in until the host answers
   leave(); id = Aeth.random(8); offered = false; began = performance.now(); clearInterval(asking);
   let mine = id; if (channel) channel.close();
@@ -107,7 +107,7 @@ const heard = async (m, mine) => {
   if (m.t !== "offer" || offered) return;
   offered = true; began = performance.now(); say(t.joining, t.joiningText, true);
   const p = pc = new RTCPeerConnection({ iceServers: Aeth.ice, bundlePolicy: "max-bundle" });
-  p.ontrack = ev => { if (ev.track.kind === "video") ready(ev.receiver); (ev.track.kind === "audio" ? steady : video).srcObject = ev.streams[0]; try { ev.receiver.jitterBufferTarget = 0; } catch (e) {} };
+  p.ontrack = ev => { (ev.track.kind === "audio" ? steady : video).srcObject = ev.streams[0]; try { ev.receiver.jitterBufferTarget = 0; } catch (e) {} };
   p.ondatachannel = ev => { if (ev.channel.label === "sound") return listen(ev.channel); dc = ev.channel; dc.onopen = () => { tell({ fast: fast ? 1 : 0, twice: twice ? 1 : 0, lanes: 1 }); }; if (dc.readyState === "open") dc.onopen(); dc.onclose = () => { if (p === pc && live) again(); }; dc.onmessage = e => { try { const d = JSON.parse(e.data); if (d.lane && p === pc && lanes.length < 3) lane(d); if (d.end) ended(t.end, t.endText); if (d.pong) { rtt = performance.now() - d.pong; feed = d.feed || 0; } } catch (x) {} }; };
   p.onconnectionstatechange = () => {
     if (p !== pc || over) return;
@@ -120,31 +120,13 @@ const heard = async (m, mine) => {
     if (p === pc && channel) channel.send("host", { t: "answer", from: mine, sdp: Aeth.music(p.localDescription.sdp) });
   } catch (e) { console.warn(e); again(); }
 };
-const report = () => { if (inside && node) node.port.postMessage({ view: `live ${quick ? "quick" : "plain"} ${video.videoWidth}x${video.videoHeight} at ${video.currentTime.toFixed(0)} s, sound pieces ${got}, picture held ${Math.round(held)} ms, ${$("stats").textContent}` }); };
-// How long the browser holds a picture back. When it is worth it, picture.js shows the pictures instead. A calm picture
-// is not held back and stays as it is.
-let held = 0, long = 0, picture = null, quick = false, asked = false;
-const plain = () => { if (picture) picture.postMessage({ stop: 1 }); quick = false; $("quick").hidden = true; long = 0; asked = false; };
-const ready = r => {        // browsers take this in only at the start, so it is there from then on and waits
-  if (!window.RTCRtpScriptTransform || !window.VideoDecoder || !$("quick").transferControlToOffscreen) return;
-  try {
-    if (!picture) {
-      const c = $("quick").transferControlToOffscreen(); picture = new Worker("picture.js"); picture.postMessage({ canvas: c }, [c]);
-      picture.onmessage = ({ data }) => { quick = data.on; $("quick").hidden = !quick; }; picture.onerror = () => { quick = false; $("quick").hidden = true; };
-    }
-    r.transform = new RTCRtpScriptTransform(picture, {});
-  } catch (e) {}
-};
-const hurry = () => {
-  if (!picture || asked) return; asked = true;
-  picture.postMessage({ codecs: Object.fromEntries([...pc.localDescription.sdp.matchAll(/a=rtpmap:(\d+) ([\w-]+)\/90000/g)].map(m => [m[1], "video/" + m[2]])) }); tell({ numbers: 1 });
-};
+const report = () => { if (inside && node) node.port.postMessage({ view: `live ${video.videoWidth}x${video.videoHeight} at ${video.currentTime.toFixed(0)} s, sound pieces ${got}, picture held ${Math.round(held)} ms, ${$("stats").textContent}` }); };
+let held = 0;               // how long the browser holds a picture back
 const measure = async () => {
   report();
   if (!pc || !live) return; if (dc && dc.readyState === "open") dc.send(JSON.stringify({ ping: performance.now() }));
   const now = {}; (await pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") now[r.kind] = r; });
   if (last && now.video && last.video) held = (now.video.jitterBufferDelay - last.video.jitterBufferDelay) * 1000 / Math.max(1, now.video.jitterBufferEmittedCount - last.video.jitterBufferEmittedCount);
-  long = held > 25 ? long + 1 : 0; if (long > 1) hurry();
   // sound is sent without a break, even silence: two seconds of nothing mean that the other side is gone
   if (last && now.audio && last.audio) { still = now.audio.bytesReceived === last.audio.bytesReceived ? still + 1 : 0; if (still > 1) { still = 0; return again(); } }
   if (last && now.audio && last.audio) {
