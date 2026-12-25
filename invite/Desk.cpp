@@ -74,8 +74,8 @@ struct WindowsDesk : Desk
     {
         const RealPixels rp;
         const auto w = (HWND) (juce::pointer_sized_int) window;
-        screen = wholeScreen;
-        if (! screen && w != nullptr)
+        whole = wholeScreen;
+        if (! whole && w != nullptr)
         {
             if (! IsWindow (w) || ! mine (w)) return false;
             target = GetAncestor (w, GA_ROOT);
@@ -87,12 +87,13 @@ struct WindowsDesk : Desk
     {
         const RealPixels rp;
         if (! IsWindow (target) || IsIconic (target)) return {};
-        if (! screen) return frame (target);
+        if (! whole) return frame (target);
         MONITORINFO m {};
         m.cbSize = sizeof (m);
         GetMonitorInfoW (MonitorFromWindow (target, MONITOR_DEFAULTTONEAREST), &m);
         return toJuce (m.rcMonitor);
     }
+    juce::Rectangle<int> screen() override { const RealPixels rp; return { GetSystemMetrics (SM_XVIRTUALSCREEN), GetSystemMetrics (SM_YVIRTUALSCREEN), GetSystemMetrics (SM_CXVIRTUALSCREEN), GetSystemMetrics (SM_CYVIRTUALSCREEN) }; }
     juce::Point<int> cursor() override { const RealPixels rp; POINT p {}; GetCursorPos (&p); return { (int) p.x, (int) p.y }; }
     Owner at (juce::Point<int> p) override { const RealPixels rp; return ownerOf (WindowFromPoint ({ p.x, p.y })); }
     Owner keyboard() override { return ownerOf (GetForegroundWindow()); }
@@ -139,7 +140,7 @@ struct WindowsDesk : Desk
     std::vector<Popup> popups() override
     {
         std::vector<Popup> found;
-        if (screen || ! IsWindow (target)) return found;           // the whole screen shows them anyway
+        if (whole || ! IsWindow (target)) return found;           // the whole screen shows them anyway
         const RealPixels rp;
         struct All { HWND target; std::vector<Popup>& found; std::vector<juce::Rectangle<int>> strangers; } all { target, found, {} };
         EnumWindows ([] (HWND w, LPARAM p) -> BOOL                 // from the topmost down
@@ -202,7 +203,7 @@ struct WindowsDesk : Desk
     }
 
     std::atomic<HWND> target { nullptr };
-    std::atomic<bool> screen { false };
+    std::atomic<bool> whole { false };
 };
 }
 
@@ -217,6 +218,7 @@ struct NoDesk : Desk
     bool available() const override { return false; }
     bool attach (juce::int64, bool) override { return false; }
     juce::Rectangle<int> area() override { return {}; }
+    juce::Rectangle<int> screen() override { return {}; }
     juce::Point<int> cursor() override { return {}; }
     Owner at (juce::Point<int>) override { return Owner::other; }
     Owner keyboard() override { return Owner::other; }

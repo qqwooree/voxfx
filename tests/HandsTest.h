@@ -8,6 +8,7 @@ struct PaperDesk : Desk
     bool available() const override { return works; }
     bool attach (juce::int64, bool) override { return isFl; }
     juce::Rectangle<int> area() override { return shown; }
+    juce::Rectangle<int> screen() override { return { 0, 0, 1920, 1080 }; }
     juce::Point<int> cursor() override { return mouse; }
     Owner at (juce::Point<int> p) override { return stranger.contains (p) ? Owner::other : file.contains (p) ? Owner::dialog : shown.expanded (50).contains (p) ? Owner::fl : Owner::other; }
     Owner keyboard() override { return front; }
@@ -74,9 +75,16 @@ void testHands (Check&& check)
     for (int i = 1; i <= 20; ++i) in (("[\"m\",32768," + juce::String (32768 - i * 455) + "]").toRawUTF8());
     in ("[\"u\",0,32768,23668]");
     check (d.turned.y <= -98 && d.turned.y >= -102 && d.turned.x == 0, "hands: a knob turns exactly as far as the friend moves: " + juce::String (d.turned.y) + " of -100");
-    d.knob = false;
+    d.mouse = { 300, 300 };                                        // and puts it back when the knob is let go
     d.take();
-    juce::Thread::sleep (350);
+    in ("[\"m\",32768,32768]");
+    expect ("m 740 410", "hands: after a knob the friend goes on at once");
+    d.knob = false;
+    in ("[\"d\",0,32768,32768]");
+    in ("[\"m\",32768,-60000]");
+    in ("[\"m\",32768,32768]");
+    in ("[\"u\",0,32768,32768]");
+    expect ("m 740 410, d 0, m 740 0, m 740 410, m 740 410, u 0", "hands: a drag may touch the edge of the screen and comes back");
 
     d.stranger = { 700, 300, 200, 200 };
     in ("[\"m\",32768,32768]");
@@ -87,7 +95,7 @@ void testHands (Check&& check)
     in ("[\"d\",0,3277,3277]");
     in ("[\"m\",32768,32768]");
     in ("[\"u\",0,32768,32768]");
-    expect ("m 164 86, m 164 86, d 0, u 0", "hands: nor can anything be dropped on it");
+    expect ("m 164 86, m 164 86, d 0, m 740 410, m 740 410, m 164 86, u 0", "hands: nor can anything be dropped on it");
     d.stranger = {};
     d.file = { 700, 300, 200, 200 };
     in ("[\"d\",0,32768,32768]");
@@ -121,7 +129,8 @@ void testHands (Check&& check)
     in ("[\"w\",6554,6554,0,-240]");
     expect ("m 228 122, w 0 -240", "hands: the wheel");
 
-    juce::Thread::sleep (350);
+    in ("[\"m\",6554,6554]");
+    d.take();
     d.mouse = { 900, 500 };                                        // the user moves the mouse
     in ("[\"m\",6554,6554]");
     in ("[\"d\",0,6554,6554]");

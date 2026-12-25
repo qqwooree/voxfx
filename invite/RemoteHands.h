@@ -16,6 +16,7 @@ struct Desk
     // The window the browser shows (0: not known) or the whole screen. False: that is not a window of this program
     virtual bool attach (juce::int64 window, bool wholeScreen) = 0;
     virtual juce::Rectangle<int> area() = 0;    // what the picture shows; empty while the window is minimised
+    virtual juce::Rectangle<int> screen() = 0;  // where the mouse can be at all
     virtual juce::Point<int> cursor() = 0;
     virtual Owner at (juce::Point<int>) = 0;
     virtual Owner keyboard() = 0;
@@ -76,8 +77,9 @@ private:
     std::set<int> buttons;
     std::set<juce::String> keys;
     juce::Point<int> last, shift;               // where the mouse was put; how far FL itself has moved it during a drag
-    bool placed = false;
-    juce::uint32 lastInput = 0, lastRelease = 0, busyUntil = 0, saidAt = 0, sentAt = 0;
+    juce::Point<int> good;                      // the last place inside FL during a drag
+    bool placed = false, afterDrag = false;
+    juce::uint32 lastInput = 0, busyUntil = 0, saidAt = 0, sentAt = 0;
     juce::String said, shownList;
     std::map<juce::int64, juce::uint64> shown;  // popup, content
     juce::CriticalSection queueLock;

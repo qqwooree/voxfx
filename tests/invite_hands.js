@@ -3,7 +3,7 @@
 const { spawn } = require("child_process"), fs = require("fs"), path = require("path"), sleep = ms => new Promise(r => setTimeout(r, ms));
 const bin = path.resolve(process.argv[2]), dir = path.resolve(process.argv[3]), { chromium } = require(path.join(dir, "node_modules/playwright-core")), box = path.join(dir, "hands");
 let bad = 0, said = ""; const check = (ok, what) => { console.log((ok ? "ok    " : "FAIL  ") + what); if (!ok) bad++; };
-const word = w => fs.writeFileSync(path.join(box, w), ""), got = () => { const l = said.split(/\r?\n/).filter(x => x.startsWith("GOT ")).map(x => x.slice(4)); said = said.replace(/^GOT .*\n/gm, ""); return l; };
+const word = w => fs.writeFileSync(path.join(box, w), ""), got = () => { const l = said.split(/\r?\n/).filter(x => x.startsWith("GOT ")).map(x => x.slice(4)); said = said.replace(/^GOT .*\r?\n/gm, ""); return l; };
 const until = async (re, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { const m = said.match(re); if (m) return m; await sleep(20); } return null; };
 (async () => {
   // the friend's page from this repository, not the published one

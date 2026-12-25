@@ -59,7 +59,7 @@ void RemoteHands::allow()
         const juce::ScopedLock sl (lock);
         if (state != State::asked) return;
         area = desk->area();
-        placed = false;
+        placed = afterDrag = false;
         shift = {};
         busyUntil = 0;
         said.clear();
@@ -88,6 +88,7 @@ void RemoteHands::stop()
 
 void RemoteHands::releaseAll()
 {
+    if (! buttons.empty() && desk->at (desk->cursor()) != Owner::fl) desk->move (good);
     for (int b : buttons) desk->button (b, false);
     for (auto& k : keys)
     {
@@ -112,9 +113,10 @@ bool RemoteHands::userIsBusy()
     const auto where = desk->cursor();
     if (placed && buttons.empty() && where.getDistanceFrom (last) > 2)
     {
-        if (now - lastRelease > 300) busyUntil = now + 450;        // right after a drag FL itself puts it back
+        if (! afterDrag) busyUntil = now + 450;                    // after a drag FL itself puts it back
         last = where;
     }
+    if (buttons.empty()) afterDrag = false;
     if ((int) (busyUntil - now) <= 0 || busyUntil == 0) return false;
     say ("user");
     return true;
@@ -122,13 +124,14 @@ bool RemoteHands::userIsBusy()
 
 bool RemoteHands::follow (juce::Point<int> wanted)
 {
-    if (! buttons.empty() && placed) shift += desk->cursor() - last;     // FL holds the mouse in place while a knob is turned: go on from there
-    const auto to = wanted + shift;
+    const bool drag = ! buttons.empty();
+    if (drag && placed) shift += desk->cursor() - last;            // FL holds the mouse in place while a knob is turned: go on from there
+    const auto to = desk->screen().getConstrainedPoint (wanted + shift);
     const auto owner = desk->at (to);
-    if (owner != Owner::fl)
+    if (owner == Owner::fl) good = to;
+    else if (! drag)                                               // a drag may leave the window, FL holds on to the mouse; see "u"
     {
-        if (! buttons.empty()) last = desk->cursor();
-        if (buttons.empty()) say (owner == Owner::dialog ? "dialog" : "covered");
+        say (owner == Owner::dialog ? "dialog" : "covered");
         return false;
     }
     desk->move (to);
@@ -186,9 +189,10 @@ void RemoteHands::input (const juce::var& message)
         {
             if (buttons.count (which) == 0) return;
             follow (to);
+            if (desk->at (desk->cursor()) != Owner::fl) desk->move (good);     // nothing is dropped on another program
             desk->button (which, false);
             buttons.erase (which);
-            lastRelease = juce::Time::getMillisecondCounter();
+            afterDrag = true;
             if (buttons.empty()) shift = {};
             last = desk->cursor();
         }
