@@ -326,4 +326,11 @@ if(VOXFX_BUILD_TESTS)
     target_compile_definitions(IntakeTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>)
     target_link_libraries(IntakeTest PRIVATE ${INTAKE_LIBS} VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
+
+    # the musical part of Intone
+    juce_add_console_app(IntoneTest PRODUCT_NAME "IntoneTest")
+    target_sources(IntoneTest PRIVATE tests/IntoneTest.cpp intone/Music.cpp)
+    target_include_directories(IntoneTest PRIVATE intone)
+    target_compile_definitions(IntoneTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(IntoneTest PRIVATE juce::juce_audio_basics PUBLIC juce::juce_recommended_config_flags)
 endif()
