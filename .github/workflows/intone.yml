@@ -30,8 +30,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          universal=""; if [ "$RUNNER_OS" = macOS ]; then universal="-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"; fi
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON "$universal"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON
           cmake --build build --config Release --parallel 4 --target Intone_All IntoneTest IntoneWindowTest
 
       - name: Tests
