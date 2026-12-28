@@ -1,0 +1,18 @@
+# Are all three places the launcher asks for its list alive, and do they hold the same thing?
+name: Sources
+on: workflow_dispatch
+permissions: {}
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          i=0
+          for u in https://qqwooree.github.io/aeth/catalog.json https://raw.githubusercontent.com/qqwooree/aeth/main/catalog.json https://github.com/qqwooree/aeth/releases/latest/download/catalog.json; do
+            i=$((i + 1))
+            curl -fsSL -D head.txt -o $i.json "$u"; curl -fsSL -o $i.sig "$u.sig"
+            echo "$u"; sha256sum $i.json $i.sig; grep -i "^cache-control\|^x-cache" head.txt | tail -2
+          done
+          cmp 1.json 2.json && cmp 1.sig 2.sig && cmp 1.json 3.json && cmp 1.sig 3.sig && echo "all the same"
+          curl -fsSL -r 100-199 -o part -w "site page: %{http_code}\n" https://qqwooree.github.io/aeth/
+          curl -sSL -r 1000- -o part -w "resume of the installer: %{http_code}\n" https://github.com/qqwooree/aeth/releases/latest/download/Aeth-Windows-Setup.exe

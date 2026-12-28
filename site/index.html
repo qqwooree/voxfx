@@ -52,7 +52,7 @@
 
   /* first screen: the launcher rising out of the mist */
   .top { position:relative; overflow:hidden; background:#d9dada; }
-  .sky { position:absolute; inset:-3% -3% 0; background:url(img/mist_a.jpg) 50% 100%/cover; }
+  .sky { position:absolute; inset:-3% -3% 0; background:url(img/mist_a.webp) 50% 100%/cover; }
   .sky::after { content:""; position:absolute; inset:0; background:linear-gradient(#dcdddd 6%, rgba(220,221,221,.35) 48%, rgba(222,223,223,0) 74%); }
   header { position:relative; z-index:3; padding-top:24px; }
   header .wrap { display:flex; align-items:center; gap:28px; }
@@ -126,7 +126,7 @@
   .safe svg { width:46px; height:46px; } .safe h2 { font-size:clamp(25px,2.4vw,32px); } .safe p { color:var(--text2); }
 
   /* closing: back into the mist */
-  .end { overflow:hidden; background:url(img/mist_b.jpg) 50% 100%/cover; padding-block:clamp(90px,13vw,190px) clamp(80px,10vw,140px); text-align:center; }
+  .end { overflow:hidden; background:url(img/mist_b.webp) 50% 100%/cover; padding-block:clamp(90px,13vw,190px) clamp(80px,10vw,140px); text-align:center; }
   .end::before { content:""; position:absolute; inset:0 0 auto; height:45%; background:linear-gradient(var(--bg),rgba(222,223,223,0)); }
   .end .wrap { position:relative; } .end h2 { font-size:clamp(40px,6.6vw,88px); letter-spacing:-.035em; line-height:.98; } .end .buttons { justify-content:center; margin-top:34px; }
   footer { background:var(--dark); color:#c9cccb; font-size:15px; padding-block:26px; }
@@ -193,7 +193,7 @@
         <p class="note" data-lang="en">Windows 10/11 and macOS 10.13+. VST3, AU and standalone apps.</p>
       </div>
     </div>
-    <div class="window"><img src="img/aeth.jpg" srcset="img/aeth-small.jpg 1236w, img/aeth.jpg 2472w" sizes="(max-width:820px) 140vw, 1120px" width="2472" height="1440" alt="Окно Aeth: библиотека с плагинами Intake, Retake и Inhale"></div>
+    <div class="window"><img src="img/aeth.webp" srcset="img/aeth-small.webp 1236w, img/aeth.webp 2472w" sizes="(max-width:820px) 140vw, 1120px" width="2472" height="1440" alt="Окно Aeth: библиотека с плагинами Intake, Retake и Inhale"></div>
   </div></div>
   <img class="fog a" src="img/fog.webp" alt=""><img class="fog b" src="img/fog.webp" alt="">
 </div>
@@ -319,7 +319,7 @@
   const bursts = [[.05,.95],[.28,.9],[.375,.62],[.51,1],[.655,.42],[.765,.92],[.895,.36]];
   let seed = 21; const noise = Array.from({ length:1024 }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   const spring = (v = 0, w = 7) => ({ v, t:v, s:0, step(dt) { for (let n = Math.ceil(dt * 240), h = dt / n; n--;) { this.s += (w * w * (this.t - this.v) - 2 * w * this.s) * h; this.v += this.s * h; } return Math.abs(this.t - this.v) > .0006 || Math.abs(this.s) > .004; } });
-  const mist = { retake:new Image(), inhale:new Image() }; mist.retake.src = "img/mist_a.jpg"; mist.inhale.src = "img/mist_b.jpg";
+  const mist = { retake:new Image(), inhale:new Image() }; mist.retake.src = "img/mist_a.webp"; mist.inhale.src = "img/mist_b.webp";
 
   class Art {
     constructor(box, id) {

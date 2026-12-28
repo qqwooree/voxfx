@@ -194,6 +194,21 @@ jobs:
             test ! -e ~/Library/Audio/Plug-Ins/VST3/$n.vst3
             test ! -e "${VST3:-/nonexistent}/$n.vst3"
           done
+
+          # a crowded server and a connection that keeps breaking: the plug-in arrives whole all the same
+          python tools/make_catalog.py --source catalog/plugins.json --packages dist --base-url http://127.0.0.1:8766/cut --include-held --out dist/catalog.json
+          AETH_SIGNING_KEY="$(cat test.key)" python tools/sign_catalog.py dist/catalog.json test.pub
+          python tests/busy_server.py dist 8766 > busy.log 2>&1 &
+          BUSY=$!
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8766/ok/catalog.json && break; sleep 1; done
+          AETH_CATALOG_URL="http://127.0.0.1:8766/busy/catalog.json http://127.0.0.1:8766/ok/catalog.json" "$AETH" --aeth-install retake | tee busy.txt
+          kill $BUSY
+          grep GET busy.log
+          grep -q "install: ok" busy.txt
+          grep -q '" 206 ' busy.log
+          echo "crowded server: ok"
+          "$AETH" --aeth-uninstall-all | cat
+
           rm -f dist/catalog.json dist/catalog.json.sig test.key test.pub
 
       - uses: actions/upload-artifact@v4

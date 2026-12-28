@@ -1,5 +1,6 @@
 #include "Catalog.h"
 #include "Security.h"
+#include "Retry.h"
 
 #ifndef AETH_LAUNCHER_VERSION
  #define AETH_LAUNCHER_VERSION "0.0.0"
@@ -202,9 +203,12 @@ juce::StringArray CatalogService::getCatalogUrls()
    #if AETH_DEV
     const auto dev = juce::SystemStats::getEnvironmentVariable ("AETH_CATALOG_URL", {});
     if (dev.isNotEmpty())
-        return { dev };
+        return juce::StringArray::fromTokens (dev, " ", {});
    #endif
-    return { "https://raw.githubusercontent.com/qqwooree/aeth/main/catalog.json",
+    // The site first: it is made for many visitors. GitHub limits the other two by address, and a whole
+    // mobile network can share one. The signature is checked whatever the source.
+    return { "https://qqwooree.github.io/aeth/catalog.json",
+             "https://raw.githubusercontent.com/qqwooree/aeth/main/catalog.json",
              "https://github.com/qqwooree/aeth/releases/latest/download/catalog.json" };
 }
 
@@ -214,6 +218,9 @@ void CatalogService::refresh()
         return;
     {
         const juce::ScopedLock sl (lock);
+        // a button pressed again and again asks the server once
+        if (status == Status::online && juce::Time::getCurrentTime() - lastChecked < juce::RelativeTime::seconds (10))
+            return;
         status = Status::checking;
     }
     sendChangeMessage();
@@ -237,8 +244,9 @@ void CatalogService::run()
     sendChangeMessage();
 }
 
-static bool download (const juce::String& url, juce::MemoryBlock& out, juce::String& error, size_t maxBytes)
+static bool download (const juce::String& url, juce::MemoryBlock& out, juce::String& error, size_t maxBytes, bool& busy)
 {
+    busy = false;
     const juce::URL u (url);
     if (! AethSecurity::isTrustedUrl (u))
     {
@@ -252,6 +260,7 @@ static bool download (const juce::String& url, juce::MemoryBlock& out, juce::Str
                                            .withStatusCode (&statusCode));
     if (stream == nullptr || (statusCode != 0 && statusCode != 200))
     {
+        busy = stream != nullptr && AethRetry::isTemporary (statusCode);
         error = stream == nullptr ? juce::String ("No connection") : "Server answered " + juce::String (statusCode);
         return false;
     }
@@ -273,16 +282,31 @@ static bool download (const juce::String& url, juce::MemoryBlock& out, juce::Str
     return out.getSize() > 0;
 }
 
-bool CatalogService::fetchAndVerify()
+bool CatalogService::isCurrent (const juce::String& signature) const
 {
-    juce::String error;
+    const juce::ScopedLock sl (lock);
+    return haveCatalog && signature.trim() == currentSignature;
+}
+
+bool CatalogService::askSources (juce::String& error, bool& anyBusy)
+{
+    anyBusy = false;
     for (auto& url : getCatalogUrls())
     {
         juce::MemoryBlock json, sig;
-        if (! download (url, json, error, 2 * 1024 * 1024) || ! download (url + ".sig", sig, error, 4096))
+        bool busy = false;
+        // the signature first: when it is the one we have, nothing is new and the list itself stays on the server
+        auto r = juce::Result::ok();
+        const bool gotSignature = download (url + ".sig", sig, error, 4096, busy);
+        const bool known = gotSignature && isCurrent (sig.toString());
+        if (! gotSignature || (! known && ! download (url, json, error, 2 * 1024 * 1024, busy)))
+        {
+            anyBusy = anyBusy || busy;
             continue;
+        }
 
-        auto r = acceptCatalog (json, sig.toString(), false);
+        if (! known)
+            r = acceptCatalog (json, sig.toString(), false);
         if (r.wasOk())
         {
             const juce::ScopedLock sl (lock);
@@ -292,6 +316,21 @@ bool CatalogService::fetchAndVerify()
             return true;
         }
         error = r.getErrorMessage();
+    }
+    return false;
+}
+
+bool CatalogService::fetchAndVerify()
+{
+    juce::String error;
+    bool anyBusy = false;
+    for (int round = 1; round <= 5; ++round)
+    {
+        if (askSources (error, anyBusy))
+            return true;
+        // without a connection there is nothing to wait for
+        if (! anyBusy || round == 5 || ! AethRetry::wait (AethRetry::waitMs (round + 1)))
+            break;
     }
 
     const juce::ScopedLock sl (lock);
@@ -318,6 +357,7 @@ juce::Result CatalogService::acceptCatalog (const juce::MemoryBlock& json, const
             return juce::Result::fail ("Server sent an older catalog - ignored");
         catalog = std::move (parsed);
         haveCatalog = true;
+        currentSignature = signature.trim();
     }
 
     if (! fromCache)
@@ -359,7 +399,11 @@ juce::File CatalogService::getCachedAsset (const AethPackage& p)
 
     juce::MemoryBlock data;
     juce::String error;
-    if (! download (p.url, data, error, (size_t) p.size + 1024) || AethSecurity::sha256 (data) != p.sha256)
+    bool busy = false;
+    for (int failures = 1; ! download (p.url, data, error, (size_t) p.size + 1024, busy); ++failures)
+        if (! busy || failures == 3 || ! AethRetry::wait (AethRetry::waitMs (failures)))
+            return {};
+    if (AethSecurity::sha256 (data) != p.sha256)
         return {};
     f.getParentDirectory().createDirectory();
     f.replaceWithData (data.getData(), data.getSize());

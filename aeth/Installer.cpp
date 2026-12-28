@@ -1,5 +1,6 @@
 #include "Installer.h"
 #include "Security.h"
+#include "Retry.h"
 
 static juce::String RU (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 static juce::String inUse (const juce::File& f)
@@ -128,44 +129,82 @@ juce::Result Installer::downloadVerified (const AethPackage& pkg, const juce::Fi
     if (! pkg.isValid() || ! AethSecurity::isTrustedUrl (url))
         return juce::Result::fail (RU ("Адрес файла не из списка Aeth, поэтому ничего не скачано"));
 
-    int statusCode = 0;
-    auto stream = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                             .withConnectionTimeoutMs (20000)
-                                             .withNumRedirectsToFollow (8)
-                                             .withStatusCode (&statusCode));
-    if (stream == nullptr)
-        return juce::Result::fail (RU ("Нет связи. Проверь интернет и попробуй ещё раз"));
-    if (statusCode != 0 && statusCode != 200)
-        return juce::Result::fail (RU ("Сервер не отдал файл, код ") + juce::String (statusCode) + RU (". Попробуй позже"));
-
     if (! ensureDirectory (target.getParentDirectory()))
         return juce::Result::fail (RU ("Не получилось создать папку ") + target.getParentDirectory().getFullPathName());
-    target.deleteFile();
+
+    bool resumed = false;
+    for (int whole = 0; whole < 2; ++whole)
     {
+        target.deleteFile();
         juce::FileOutputStream out (target);
         if (! out.openedOk())
             return juce::Result::fail (RU ("Не получилось записать файл ") + target.getFullPathName());
 
         juce::HeapBlock<char> buf (65536);
         juce::int64 done = 0;
-        while (! stream->isExhausted())
+        resumed = false;
+        // A busy server or a broken connection is no reason to give up: wait, then go on from the same place.
+        for (int failures = 0, tries = 0; done < pkg.size;)
         {
-            if (keepGoing != nullptr && ! keepGoing())
+            int statusCode = 0;
+            juce::StringPairArray answer;
+            auto stream = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                                                     .withConnectionTimeoutMs (20000)
+                                                     .withNumRedirectsToFollow (8)
+                                                     .withExtraHeaders (done > 0 ? "Range: bytes=" + juce::String (done) + "-" : juce::String())
+                                                     .withResponseHeaders (&answer)
+                                                     .withStatusCode (&statusCode));
+            auto problem = juce::Result::ok();
+            int patience = 6;
+            if (stream == nullptr)
+            {
+                problem = juce::Result::fail (RU ("Нет связи. Проверь интернет и попробуй ещё раз"));
+                patience = done > 0 ? 8 : 3;        // in the middle of a file: about a minute for the internet to come back
+            }
+            else if (statusCode != 0 && statusCode != 200 && statusCode != 206)
+            {
+                if (! AethRetry::isTemporary (statusCode))
+                    return juce::Result::fail (RU ("Сервер не отдал файл, код ") + juce::String (statusCode) + RU (". Попробуй позже"));
+                problem = juce::Result::fail (RU ("Сейчас слишком много скачиваний. Подожди пару минут и попробуй ещё раз"));
+            }
+            else
+            {
+                if (done > 0 && statusCode != 206)      // it sends the file from the start
+                {
+                    out.setPosition (0);
+                    out.truncate();
+                    done = 0;
+                }
+                resumed = resumed || done > 0;
+                const auto before = done;
+                while (! stream->isExhausted())
+                {
+                    if (keepGoing != nullptr && ! keepGoing())
+                        return juce::Result::fail (RU ("Отменено"));
+                    const int n = stream->read (buf.get(), 65536);
+                    if (n <= 0) break;
+                    if (! out.write (buf.get(), (size_t) n))
+                        return juce::Result::fail (RU ("Не получилось записать файл. Проверь, есть ли место на диске"));
+                    done += n;
+                    if (done > pkg.size)
+                        return juce::Result::fail (RU ("Файл больше, чем должен быть. Ничего не установлено"));
+                    if (progress != nullptr)
+                        progress ((float) done / (float) pkg.size, done, pkg.size);
+                }
+                if (done > before) failures = 0;
+                problem = juce::Result::fail (RU ("Связь оборвалась. Попробуй ещё раз"));
+            }
+            if (done == pkg.size)
+                break;
+            if (++failures >= patience || ++tries >= 25)
+                return problem;
+            if (! AethRetry::wait (AethRetry::waitMs (failures, answer), keepGoing))
                 return juce::Result::fail (RU ("Отменено"));
-            const int n = stream->read (buf.get(), 65536);
-            if (n < 0) return juce::Result::fail (RU ("Связь оборвалась. Попробуй ещё раз"));
-            if (n == 0) break;
-            if (! out.write (buf.get(), (size_t) n))
-                return juce::Result::fail (RU ("Не получилось записать файл. Проверь, есть ли место на диске"));
-            done += n;
-            if (done > pkg.size)
-                return juce::Result::fail (RU ("Файл больше, чем должен быть. Ничего не установлено"));
-            if (progress != nullptr)
-                progress ((float) done / (float) pkg.size, done, pkg.size);
         }
         out.flush();
-        if (done != pkg.size)
-            return juce::Result::fail (RU ("Файл скачался не до конца. Попробуй ещё раз"));
+        // pieces that don't fit together: once more, in one go
+        if (! resumed || AethSecurity::sha256 (target) == pkg.sha256)
+            break;
     }
 
     if (AethSecurity::sha256 (target) != pkg.sha256)

@@ -40,7 +40,9 @@ void SplashComponent::tick()
         finished = true;
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SplashComponent> (this)]
         {
-            if (safe != nullptr && safe->onFinished) safe->onFinished();
+            if (safe == nullptr) return;
+            auto finished = std::move (safe->onFinished);   // it deletes the splash, so it can't stay inside it
+            if (finished) finished();
         });
     }
 }

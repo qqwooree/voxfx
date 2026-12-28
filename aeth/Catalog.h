@@ -85,11 +85,14 @@ private:
     void run() override;
     void timerCallback() override { refresh(); }
     bool fetchAndVerify();
+    bool askSources (juce::String& error, bool& anyBusy);
+    bool isCurrent (const juce::String& signature) const;
     bool loadCache();
     juce::Result acceptCatalog (const juce::MemoryBlock& json, const juce::String& signature, bool fromCache);
 
     mutable juce::CriticalSection lock;
     juce::CriticalSection assetLock;
+    juce::String currentSignature;
     AethCatalog catalog;
     bool haveCatalog = false;
     Status status = Status::idle;
