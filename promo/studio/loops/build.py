@@ -85,7 +85,7 @@ window.draw=t=>{
 }''')
 
 # ------------------------------------------------------------------ the numbers
-D=[('retake',40),('intake',36),('inhale',29)]
+D=[('retake',68),('intake',60),('inhale',57)]
 rows=''.join(f'<div class="abs r" id=r{i} style="top:{i*172}px">{mark(k,112)}<b>{k.capitalize()}</b><i></i><span class=n></span></div>' for i,(k,v) in enumerate(D))
 page('stats','''.big{left:0;right:0;text-align:center;font-size:420px;line-height:1;letter-spacing:-.06em;top:505px}
 .lab{left:0;right:0;text-align:center;font-size:58px;color:#3b3f3d;top:955px;font-weight:600}
@@ -93,7 +93,7 @@ page('stats','''.big{left:0;right:0;text-align:center;font-size:420px;line-heigh
 ''','<div id=card></div><div class="abs big n" id=b0></div><div class="abs lab" id=l0>раз скачали Aeth</div><div class="abs big n" id=b1></div><div class="abs lab" id=l1>раз скачали плагины</div><div class=s id=s3 style="height:500px;margin-top:-250px">'+rows+'</div>'
 +head(0,'Первые|5 дней')+head(1,'Что качают|чаще')+head(2,'Спасибо!'),
 '''
-const T=10, V=[40,36,29];window.LEN=T;
+const T=10, V=[68,60,57];window.LEN=T;
 window.draw=t=>{
   const a=2*Math.PI*t/T; $('.mist').style.transform=`translate(${Math.sin(a)*46}px,${Math.cos(a)*26}px) scale(1.04)`;
   // the box: numbers, then rows, then back
@@ -102,10 +102,10 @@ window.draw=t=>{
   words($('#h0'),t,-9,4.5); if(t>T-1.2)words($('#h0'),t,T-1.05,99); words($('#h1'),t,5,8.45); 
   $('#h2').style.display='none';
   // one number counts on from the launcher to the plug-ins; for the loop it counts up from nothing
-  {const back=t>T-1.15, v=back?49*O(at(t,T-1.1,1.05)):mix(49,105,E(at(t,2.0,1.15))), p=back?O(at(t,T-1.1,.6)):1, q=back?0:E(at(t,4.5,.4));
+  {const back=t>T-1.15, v=back?86*O(at(t,T-1.1,1.05)):mix(86,185,E(at(t,2.0,1.15))), p=back?O(at(t,T-1.1,.6)):1, q=back?0:E(at(t,4.5,.4));
    $('#b0').textContent=Math.round(v);css($('#b0'),{opacity:p*(1-q),transform:`translateY(${(1-p)*70-q*50}px)`});
    const l=(e,p,q)=>css(e,{opacity:p*(1-q),transform:`translateY(${(1-p)*36-q*36}px)`});
    l($('#l0'),back?O(at(t,T-.95,.6)):1,back?0:E(at(t,2.0,.4)));l($('#l1'),O(at(t,2.4,.55)),E(at(t,4.5,.4)));$('#b1').style.display='none';}
-  V.forEach((v,i)=>{const e=$('#r'+i),p=O(at(t,5.1+i*.14,.55)),q=E(at(t,8.45+i*.04,.36)),g=O(at(t,5.35+i*.14,1.1));css(e,{opacity:p*(1-q),transform:`translateY(${225*0+185*0+(1-p)*60-q*40}px)`});css(e.querySelector('i'),{width:(370*v/40*g)+'px'});e.querySelector('span').textContent=Math.round(v*g)});
+  V.forEach((v,i)=>{const e=$('#r'+i),p=O(at(t,5.1+i*.14,.55)),q=E(at(t,8.45+i*.04,.36)),g=O(at(t,5.35+i*.14,1.1));css(e,{opacity:p*(1-q),transform:`translateY(${225*0+185*0+(1-p)*60-q*40}px)`});css(e.querySelector('i'),{width:(370*v/68*g)+'px'});e.querySelector('span').textContent=Math.round(v*g)});
   $('#s3').style.transform='translateY(115px)';
 }''')
