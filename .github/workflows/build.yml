@@ -182,10 +182,18 @@ jobs:
           fi
           "$AETH" --aeth-list | cat
 
-          # a catalog that was changed after signing must be refused (exit code 3 = online check failed)
+          # a catalog that was changed after signing: a launcher that knows this signature keeps its own checked copy,
+          # one that has nothing yet refuses it (exit code 2 = no catalog)
+          if [ "$RUNNER_OS" = "Windows" ]; then CACHE="$(cygpath "$APPDATA")/Aeth/cache"; else CACHE=~/Library/"Application Support"/Aeth/cache; fi
+          test -s "$CACHE/catalog.json"
           sed -i.bak 's/"tagline": "/"tagline": "x/' dist/catalog.json
+          cmp -s dist/catalog.json dist/catalog.json.bak && { echo "nothing was tampered with"; exit 1; }
+          "$AETH" --aeth-list | cat
+          cmp "$CACHE/catalog.json" dist/catalog.json.bak
+          mv "$CACHE" "$CACHE.kept"
           set +e; "$AETH" --aeth-list | cat; code=${PIPESTATUS[0]}; set -e
-          if [ "$code" = "3" ]; then echo "tampered catalog refused: ok"; else echo "tampered catalog was accepted ($code)"; exit 1; fi
+          if [ "$code" = "2" ] && [ ! -e "$CACHE/catalog.json" ]; then echo "tampered catalog refused: ok"; else echo "tampered catalog was accepted ($code)"; exit 1; fi
+          mv "$CACHE.kept" "$CACHE"
           mv dist/catalog.json.bak dist/catalog.json
 
           "$AETH" --aeth-uninstall-all | cat
