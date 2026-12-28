@@ -49,7 +49,7 @@ std::shared_ptr<AethJob> DownloadManager::install (const AethPlugin& plugin, boo
     {
         const auto* pkg = plugin.packageForThisPlatform();
         if (pkg == nullptr)
-            return finished (job, juce::Result::fail ("Not available for this system"));
+            return finished (job, juce::Result::fail (juce::String::fromUTF8 ("Нет для этой системы")));
 
         job->phase = AethJob::Phase::downloading;
         job->bytesTotal = pkg->size;
@@ -93,7 +93,7 @@ std::shared_ptr<AethJob> DownloadManager::updateLauncher (const AethCatalog& cat
     auto job = addJob (AethJob::Kind::launcher, "aeth", "Aeth " + catalog.launcherVersion);
     if (pkgPtr == nullptr)
     {
-        finished (job, juce::Result::fail ("No Aeth update for this system"));
+        finished (job, juce::Result::fail (juce::String::fromUTF8 ("Обновления Aeth для этой системы нет")));
         return job;
     }
 
@@ -148,6 +148,18 @@ std::shared_ptr<AethJob> DownloadManager::getActiveJobFor (const juce::String& p
     for (auto& j : jobs)
         if (j->pluginId == pluginId && j->isActive())
             return j;
+    return nullptr;
+}
+
+std::shared_ptr<AethJob> DownloadManager::getFailure (const juce::String& pluginId) const
+{
+    const juce::ScopedLock sl (lock);
+    juce::StringArray seen;
+    for (auto j = jobs.rbegin(); j != jobs.rend(); ++j)
+    {
+        if ((pluginId.isNotEmpty() && (*j)->pluginId != pluginId) || ! seen.addIfNotAlreadyThere ((*j)->pluginId)) continue;
+        if ((*j)->phase.load() == AethJob::Phase::failed) return *j;
+    }
     return nullptr;
 }
 

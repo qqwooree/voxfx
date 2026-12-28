@@ -133,6 +133,33 @@ juce::Result AethCatalog::parse (const juce::String& json, AethCatalog& out)
             out.plugins.push_back (std::move (p));
         }
     }
+
+    const auto russian = [] (const juce::var& v, const char* key, int longest)
+    {
+        const auto ru = v.getProperty (juce::Identifier (juce::String (key) + "_ru"), {}).toString();
+        return (ru.isNotEmpty() ? ru : v.getProperty (key, {}).toString()).trim().substring (0, longest);
+    };
+    if (auto* arr = root.getProperty ("news", {}).getArray())
+        for (auto& v : *arr)
+        {
+            AethNews n;
+            n.id = v.getProperty ("id", {}).toString();
+            n.date = v.getProperty ("date", {}).toString().substring (0, 10);
+            n.title = russian (v, "title", 80);
+            n.text = russian (v, "text", 400);
+            n.button = russian (v, "button", 24);
+            n.plugin = v.getProperty ("plugin", {}).toString();
+            if (const juce::URL link (v.getProperty ("url", {}).toString()); AethSecurity::isSocialUrl (link) || AethSecurity::isTrustedUrl (link))
+                n.url = link;
+            if (out.find (n.plugin) == nullptr) n.plugin = {};
+            if (n.plugin.isEmpty() && n.url.isEmpty()) n.button = {};
+            if (isSafeId (n.id) && n.title.isNotEmpty() && out.news.size() < 10)
+                out.news.push_back (std::move (n));
+        }
+    if (auto* arr = root.getProperty ("soon", {}).getArray())
+        for (auto& v : *arr)
+            if (auto title = russian (v, "title", 40); title.isNotEmpty() && out.soon.size() < 2)
+                out.soon.push_back ({ title, russian (v, "text", 90) });
     return juce::Result::ok();
 }
 
@@ -325,6 +352,7 @@ juce::File CatalogService::getCachedAsset (const AethPackage& p)
 {
     if (! p.isValid() || p.size > 8 * 1024 * 1024)
         return {};
+    const juce::ScopedLock sl (assetLock);      // two pages ask for the same picture: download it once
     const auto f = cacheDir().getChildFile ("assets").getChildFile (p.sha256);
     if (f.existsAsFile() && AethSecurity::sha256 (f) == p.sha256)
         return f;

@@ -79,13 +79,38 @@ private:
 
 struct SoonCard : public juce::Component, private Animated
 {
-    SoonCard (juce::String title, juce::String text);
+    SoonCard();
+    void set (const juce::String& t, const juce::String& x) { title = t; text = x; repaint(); }
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override { hover.target = 1.0f; kick(); }
     void mouseExit (const juce::MouseEvent&) override  { hover.target = 0.0f; kick(); }
     bool animate (double dt) override { const bool r = hover.tick (dt); repaint(); return r; }
     juce::String title, text;
     Spring hover { 11.0f };
+};
+
+// The news on top of the library: closed once, it stays closed until there is a newer one.
+class NewsCard : public juce::Component, private Animated
+{
+public:
+    explicit NewsCard (MainComponent&);
+    void set (const AethNews&);
+    int heightFor (int width);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    Mover mover { *this };
+
+private:
+    bool animate (double dt) override { const bool b = pour.tick (dt); repaint (0, 0, artWidth, getHeight()); return b; }
+    juce::Rectangle<int> textArea (int width) const;
+    static constexpr int artWidth = 172;
+    MainComponent& owner;
+    AethNews news;
+    juce::TextLayout layout;
+    int layoutWidth = 0;
+    AethButton button { {}, AethButton::Style::primary }, close { {}, AethButton::Style::link, "close" };
+    Spring pour { 7.0f };
 };
 
 //==============================================================================
@@ -134,11 +159,16 @@ public:
     void tickJobs() override { for (auto* c : cards) c->tickJob(); }
     void setFilter (int);
     void playEntrance();
+    void refreshNews() { applyFilter (isShowing()); }
+    void showNews();
 
 private:
     void layoutHead (juce::Rectangle<int>) override;
     int layoutContent (int width, bool glide) override;
     void applyFilter (bool animated);
+
+    NewsCard news;
+    bool newsOpen = false;
 
     PillMenu tabs { 16.0f, 500, 6.0f };
     juce::OwnedArray<PluginCard> cards;      // every known plug-in
@@ -152,6 +182,7 @@ public:
     void refresh() override { for (auto* r : rows) r->refresh(); }
     void rebuild() override;
     void tickJobs() override { for (auto* r : rows) r->tickJob(); }
+    void scrollTo (const juce::String& pluginId);
 
 private:
     int layoutContent (int width, bool glide) override;
@@ -176,6 +207,7 @@ private:
         void resized() override;
         bool animate (double dt) override;
         std::shared_ptr<AethJob> job;
+        std::function<void()> retry;
         AethJob::Phase phase;
         RollText status { AethFonts::body (14.5f), AethColours::text2 };
         AethButton cancel { {}, AethButton::Style::soft };
@@ -261,6 +293,7 @@ public:
     void resized() override;
     static constexpr int height = 126;
     SearchBox search;
+    NewsButton news;
     RefreshButton refresh;
 };
 
@@ -323,6 +356,10 @@ public:
     void updateAll();
     void openAuthorPage() const { catalog.authorUrl.launchInDefaultBrowser(); }
     void requestImage (PluginTile&);
+    const AethNews* getNews (bool evenIfClosed = false) const;
+    void setNewsClosed (bool);
+    void openNews (const AethNews&);
+    void retry (const AethJob&);
     void startLauncherUpdate();
     juce::String getSearchText() const { return header.search.editor.getText().trim(); }
     void clearSearch() { header.search.editor.clear(); }
@@ -349,6 +386,8 @@ private:
 
     std::unique_ptr<SplashComponent> splash;
     bool catalogPending = false;
+    // whoever starts Aeth for the first time comes for the plug-ins: the news waits behind its button until the next start
+    bool newcomer = installer.getInstalledIds().isEmpty();
     juce::ThreadPool imagePool { 2 };
     std::map<juce::String, juce::Image> imageCache;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);

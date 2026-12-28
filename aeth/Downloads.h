@@ -40,6 +40,8 @@ public:
     std::vector<std::shared_ptr<AethJob>> getJobs() const;
     std::shared_ptr<AethJob> getActiveJobFor (const juce::String& pluginId) const;
     int getNumActive() const;
+    // the newest job of a plug-in when it went wrong; without an id: the newest one of any plug-in
+    std::shared_ptr<AethJob> getFailure (const juce::String& pluginId = {}) const;
     void clearFinished();
     void cancelAll();
 

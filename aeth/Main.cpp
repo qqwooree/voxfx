@@ -6,7 +6,8 @@ class AethApplication : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "Aeth"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return true; }   // the elevated helper on Windows is a second instance
+    // a second start brings the open window forward; only the helper and the test commands run beside it
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains ("--aeth-"); }
 
     void initialise (const juce::String& commandLine) override
     {
@@ -79,7 +80,9 @@ public:
     void systemRequestedQuit() override { quit(); }
     void anotherInstanceStarted (const juce::String&) override
     {
-        if (mainWindow != nullptr) mainWindow->toFront (true);
+        if (mainWindow == nullptr) return;
+        if (mainWindow->isMinimised()) mainWindow->setMinimised (false);
+        mainWindow->toFront (true);
     }
 
 private:
@@ -120,8 +123,10 @@ private:
             const char* names[] = { "not installed", "installed", "update available", "needs newer Aeth", "not for this OS" };
             std::cout << "  " << p.id << " " << p.version << " - " << names[(int) st] << std::endl;
 
+            // "all" takes what is missing or old; a plug-in asked for by name is put in place again
             if (args[0] == "--aeth-install" && (args[1] == "all" || args[1] == p.id)
-                && (st == Installer::State::notInstalled || st == Installer::State::updateAvailable))
+                && (st == Installer::State::notInstalled || st == Installer::State::updateAvailable
+                    || (st == Installer::State::installed && args[1] == p.id)))
             {
                 auto r = installer.installPackage (p, *p.packageForThisPlatform(), nullptr, nullptr);
                 std::cout << "    install: " << (r.wasOk() ? juce::String ("ok") : r.getErrorMessage()) << std::endl;

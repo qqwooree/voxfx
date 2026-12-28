@@ -23,6 +23,14 @@ struct AethPlugin
     const AethPackage* packageForThisPlatform() const;
 };
 
+// A piece of news on top of the library. It lives in the catalog: a new one needs no new launcher.
+struct AethNews
+{
+    juce::String id, date, title, text, button;
+    juce::String plugin;        // the button leads to this plug-in ...
+    juce::URL url;              // ... or to this page
+};
+
 struct AethCatalog
 {
     int schema = 0;
@@ -34,6 +42,8 @@ struct AethCatalog
     juce::URL authorUrl { "https://t.me/qqwooree" };
     std::map<juce::String, AethPackage> launcherPackages;
     std::vector<AethPlugin> plugins;
+    std::vector<AethNews> news;                                  // newest first
+    std::vector<std::pair<juce::String, juce::String>> soon;     // what comes next: title, text
 
     static constexpr int supportedSchema = 1;
 
@@ -79,6 +89,7 @@ private:
     juce::Result acceptCatalog (const juce::MemoryBlock& json, const juce::String& signature, bool fromCache);
 
     mutable juce::CriticalSection lock;
+    juce::CriticalSection assetLock;
     AethCatalog catalog;
     bool haveCatalog = false;
     Status status = Status::idle;

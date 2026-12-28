@@ -112,6 +112,9 @@ def main():
             print(f"warning: {p['id']} has no packages and is hidden from the launcher", file=sys.stderr)
         plugins.append(entry)
     out["plugins"] = plugins
+    for key in ("news", "soon"):          # shown by the launcher as they are
+        if src.get(key):
+            out[key] = src[key]
 
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, indent=2, ensure_ascii=False)

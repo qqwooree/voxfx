@@ -1,6 +1,12 @@
 #include "Installer.h"
 #include "Security.h"
 
+static juce::String RU (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+static juce::String inUse (const juce::File& f)
+{
+    return RU ("Закрой FL Studio или другую DAW и попробуй ещё раз: ") + f.getFileNameWithoutExtension() + RU (" сейчас занят");
+}
+
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -120,7 +126,7 @@ juce::Result Installer::downloadVerified (const AethPackage& pkg, const juce::Fi
 {
     const juce::URL url (pkg.url);
     if (! pkg.isValid() || ! AethSecurity::isTrustedUrl (url))
-        return juce::Result::fail ("Refusing to download from an untrusted address");
+        return juce::Result::fail (RU ("Адрес файла не из списка Aeth, поэтому ничего не скачано"));
 
     int statusCode = 0;
     auto stream = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
@@ -128,84 +134,101 @@ juce::Result Installer::downloadVerified (const AethPackage& pkg, const juce::Fi
                                              .withNumRedirectsToFollow (8)
                                              .withStatusCode (&statusCode));
     if (stream == nullptr)
-        return juce::Result::fail ("No connection - check your internet and try again");
+        return juce::Result::fail (RU ("Нет связи. Проверь интернет и попробуй ещё раз"));
     if (statusCode != 0 && statusCode != 200)
-        return juce::Result::fail ("Download failed (server answered " + juce::String (statusCode) + ")");
+        return juce::Result::fail (RU ("Сервер не отдал файл, код ") + juce::String (statusCode) + RU (". Попробуй позже"));
 
     if (! ensureDirectory (target.getParentDirectory()))
-        return juce::Result::fail ("Can't create " + target.getParentDirectory().getFullPathName());
+        return juce::Result::fail (RU ("Не получилось создать папку ") + target.getParentDirectory().getFullPathName());
     target.deleteFile();
     {
         juce::FileOutputStream out (target);
         if (! out.openedOk())
-            return juce::Result::fail ("Can't write " + target.getFullPathName());
+            return juce::Result::fail (RU ("Не получилось записать файл ") + target.getFullPathName());
 
         juce::HeapBlock<char> buf (65536);
         juce::int64 done = 0;
         while (! stream->isExhausted())
         {
             if (keepGoing != nullptr && ! keepGoing())
-                return juce::Result::fail ("Cancelled");
+                return juce::Result::fail (RU ("Отменено"));
             const int n = stream->read (buf.get(), 65536);
-            if (n < 0) return juce::Result::fail ("Connection lost");
+            if (n < 0) return juce::Result::fail (RU ("Связь оборвалась. Попробуй ещё раз"));
             if (n == 0) break;
-            out.write (buf.get(), (size_t) n);
+            if (! out.write (buf.get(), (size_t) n))
+                return juce::Result::fail (RU ("Не получилось записать файл. Проверь, есть ли место на диске"));
             done += n;
             if (done > pkg.size)
-                return juce::Result::fail ("Download is bigger than announced - rejected");
+                return juce::Result::fail (RU ("Файл больше, чем должен быть. Ничего не установлено"));
             if (progress != nullptr)
                 progress ((float) done / (float) pkg.size, done, pkg.size);
         }
         out.flush();
         if (done != pkg.size)
-            return juce::Result::fail ("Download incomplete - try again");
+            return juce::Result::fail (RU ("Файл скачался не до конца. Попробуй ещё раз"));
     }
 
     if (AethSecurity::sha256 (target) != pkg.sha256)
     {
         target.deleteFile();
-        return juce::Result::fail ("Checksum mismatch - the file was damaged or altered, nothing was installed");
+        return juce::Result::fail (RU ("Файл повреждён, поэтому ничего не установлено. Попробуй ещё раз"));
     }
     return juce::Result::ok();
 }
 
 //==============================================================================
+// The new files are laid next to the old ones first and then change places with them. When a DAW holds
+// the old ones, nothing has been touched yet and the plug-in keeps working.
 juce::Result Installer::copyItem (const juce::File& src, const juce::File& dst)
 {
+    const auto failed = [&] { return juce::Result::fail (RU ("Не получилось скопировать в ") + dst.getFullPathName()); };
     if (! src.exists())
-        return juce::Result::fail ("Source missing: " + src.getFullPathName());
-    if (dst.exists() && ! (dst.isDirectory() ? dst.deleteRecursively() : dst.deleteFile()))
-        return juce::Result::fail ("Can't replace " + dst.getFullPathName() + " (is a DAW using it? Close it and retry)");
+        return failed();
     if (! ensureDirectory (dst.getParentDirectory()))
-        return juce::Result::fail ("Can't create " + dst.getParentDirectory().getFullPathName());
+        return juce::Result::fail (RU ("Не получилось создать папку ") + dst.getParentDirectory().getFullPathName());
+
+    const auto fresh = dst.getSiblingFile (dst.getFileName() + ".new"), old = dst.getSiblingFile (dst.getFileName() + ".old");
+    fresh.deleteRecursively();
+    old.deleteRecursively();
+    const juce::ScopeGuard cleanUp { [&] { fresh.deleteRecursively(); old.deleteRecursively(); } };
 
    #if JUCE_MAC
     juce::ChildProcess cp;
-    if (! cp.start (juce::StringArray { "/usr/bin/ditto", src.getFullPathName(), dst.getFullPathName() })
+    if (! cp.start (juce::StringArray { "/usr/bin/ditto", src.getFullPathName(), fresh.getFullPathName() })
         || ! cp.waitForProcessToFinish (180000) || cp.getExitCode() != 0)
-        return juce::Result::fail ("Copy failed: " + dst.getFullPathName());
+        return failed();
     juce::ChildProcess xa;
-    if (xa.start (juce::StringArray { "/usr/bin/xattr", "-dr", "com.apple.quarantine", dst.getFullPathName() }))
+    if (xa.start (juce::StringArray { "/usr/bin/xattr", "-dr", "com.apple.quarantine", fresh.getFullPathName() }))
         xa.waitForProcessToFinish (10000);
    #else
-    const bool ok = src.isDirectory() ? src.copyDirectoryTo (dst) : src.copyFileTo (dst);
-    if (! ok)
-        return juce::Result::fail ("Copy failed: " + dst.getFullPathName());
-   #if JUCE_LINUX
-    if (! src.isDirectory())
-        dst.setExecutePermission (true);   // standalone binary
+    if (! (src.isDirectory() ? src.copyDirectoryTo (fresh) : src.copyFileTo (fresh)))
+        return failed();
+    #if JUCE_LINUX
+     if (! src.isDirectory())
+         fresh.setExecutePermission (true);   // standalone binary
+    #endif
    #endif
-   #endif
-    return dst.exists() ? juce::Result::ok() : juce::Result::fail ("Copy failed: " + dst.getFullPathName());
+
+    if (dst.exists() && ! dst.moveFileTo (old))
+        return juce::Result::fail (inUse (dst));
+    if (! fresh.moveFileTo (dst))
+    {
+        old.moveFileTo (dst);                   // back to how it was
+        return failed();
+    }
+    return juce::Result::ok();
 }
 
 juce::Result Installer::removeItem (const juce::File& dst)
 {
     if (! dst.exists())
         return juce::Result::ok();
-    const bool ok = dst.isDirectory() ? dst.deleteRecursively() : dst.deleteFile();
-    return ok && ! dst.exists() ? juce::Result::ok()
-                                : juce::Result::fail ("Can't remove " + dst.getFullPathName() + " (is a DAW using it?)");
+    const auto old = dst.getSiblingFile (dst.getFileName() + ".old");
+    old.deleteRecursively();
+    if (! dst.moveFileTo (old))
+        return juce::Result::fail (inUse (dst));
+    old.deleteRecursively();
+    return juce::Result::ok();
 }
 
 #if JUCE_WINDOWS
@@ -229,17 +252,28 @@ static bool runElevatedHelper (const juce::String& params, DWORD& exitCode)
 }
 #endif
 
+#if JUCE_WINDOWS
+// Administrator rights help only where the folder itself is closed to us, not when a DAW holds the file
+static bool mayWriteTo (const juce::File& folder)
+{
+    if (! ensureDirectory (folder)) return false;
+    const auto probe = folder.getNonexistentChildFile ("aeth-check", ".tmp", false);
+    return probe.create().wasOk() && probe.deleteFile();
+}
+#endif
+
 static juce::Result copyWithElevationIfNeeded (const juce::File& src, const juce::File& dst)
 {
     auto r = Installer::copyItem (src, dst);
    #if JUCE_WINDOWS
-    if (r.failed() && dst.isAChildOf (juce::File (juce::SystemStats::getEnvironmentVariable ("CommonProgramW6432", "C:\\Program Files\\Common Files"))))
+    if (r.failed() && dst.isAChildOf (juce::File (juce::SystemStats::getEnvironmentVariable ("CommonProgramW6432", "C:\\Program Files\\Common Files")))
+        && ! mayWriteTo (dst.getParentDirectory()))
     {
         // older setups did not make the VST3\Aeth folder writable: ask once via UAC
         DWORD code = 1;
         if (! runElevatedHelper ("--aeth-copy " + src.getFullPathName().quoted() + " " + dst.getFullPathName().quoted(), code))
-            return juce::Result::fail ("Administrator permission is needed to write to the VST3 folder");
-        return code == 0 && dst.exists() ? juce::Result::ok() : juce::Result::fail ("Could not copy to " + dst.getFullPathName());
+            return juce::Result::fail (RU ("Без разрешения администратора в папку VST3 не записать. Нажми «Да» в окне Windows"));
+        return code == 0 && dst.exists() ? juce::Result::ok() : juce::Result::fail (inUse (dst));
     }
    #endif
     return r;
@@ -249,12 +283,12 @@ static juce::Result removeWithElevationIfNeeded (const juce::File& dst)
 {
     auto r = Installer::removeItem (dst);
    #if JUCE_WINDOWS
-    if (r.failed())
+    if (r.failed() && ! mayWriteTo (dst.getParentDirectory()))
     {
         DWORD code = 1;
         if (! runElevatedHelper ("--aeth-remove " + dst.getFullPathName().quoted(), code))
-            return juce::Result::fail ("Administrator permission is needed to remove " + dst.getFileName());
-        return code == 0 && ! dst.exists() ? juce::Result::ok() : juce::Result::fail ("Could not remove " + dst.getFullPathName());
+            return juce::Result::fail (RU ("Без разрешения администратора не удалить. Нажми «Да» в окне Windows"));
+        return code == 0 && ! dst.exists() ? juce::Result::ok() : juce::Result::fail (inUse (dst));
     }
    #endif
     return r;
@@ -313,9 +347,8 @@ juce::Result Installer::installPackage (const AethPlugin& plugin, const AethPack
     if (r.failed())
         return r;
 
-    r = AethSecurity::extractZip (zip, unpacked);
-    if (r.failed())
-        return r;
+    if (AethSecurity::extractZip (zip, unpacked).failed())
+        return juce::Result::fail (RU ("Не получилось распаковать файл. Проверь, есть ли место на диске"));
 
     // pick the known items from the package, ignore anything else
     std::vector<std::pair<juce::File, juce::File>> items;
@@ -326,10 +359,10 @@ juce::Result Installer::installPackage (const AethPlugin& plugin, const AethPack
             items.push_back ({ entry.getFile(), dst });
     }
     if (items.empty())
-        return juce::Result::fail ("The package has no plug-in for this computer");
+        return juce::Result::fail (RU ("В скачанном файле нет плагина для этой системы"));
 
     if (keepGoing != nullptr && ! keepGoing())
-        return juce::Result::fail ("Cancelled");
+        return juce::Result::fail (RU ("Отменено"));
 
     // remove files of the previous version that the new one no longer has
     juce::StringArray previous;
@@ -412,6 +445,6 @@ juce::Result Installer::openStandalone (const juce::String& id) const
 {
     const auto f = getMainInstalledFile (id);
     if (! f.isAChildOf (getAppsFolder()))
-        return juce::Result::fail ("This plug-in has no standalone app - open it from your DAW");
-    return f.startAsProcess() ? juce::Result::ok() : juce::Result::fail ("Could not start " + f.getFileName());
+        return juce::Result::fail (RU ("У этого плагина нет отдельного приложения. Открой его в своей DAW"));
+    return f.startAsProcess() ? juce::Result::ok() : juce::Result::fail (RU ("Не получилось запустить ") + f.getFileName());
 }

@@ -226,6 +226,34 @@ void RefreshButton::paintButton (juce::Graphics& g, bool, bool)
 }
 
 //==============================================================================
+NewsButton::NewsButton() : juce::Button (RU ("Новости")), Animated (static_cast<juce::Component&> (*this))
+{
+    setTooltip (RU ("Новости"));
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setMouseClickGrabsKeyboardFocus (false);
+}
+
+bool NewsButton::animate (double dt)
+{
+    bool b = hover.tick (dt);
+    b = press.tick (dt) || b;
+    b = open.tick (dt) || b;
+    repaint();
+    return b;
+}
+
+void NewsButton::paintButton (juce::Graphics& g, bool, bool)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1.0f + 1.4f * press.value);
+    const float h = Ease::clamp01 (hover.value), o = Ease::clamp01 (open.value);
+    g.setColour (juce::Colour (0xffd9dbdb).interpolatedWith (dark, h));
+    g.fillEllipse (r);
+    g.setColour (juce::Colour (0xffc4c7c6).interpolatedWith (dark, juce::jmax (h, o)));
+    g.drawEllipse (r.reduced (0.5f), 1.0f + 0.5f * o);
+    drawAethIcon (g, "news", r.withSizeKeepingCentre (21.0f, 21.0f), ink.interpolatedWith (paper, h), h, 1.9f);
+}
+
+//==============================================================================
 SearchBox::SearchBox() : Animated (static_cast<juce::Component&> (*this))
 {
     editor.setTextToShowWhenEmpty (RU ("Поиск плагинов"), text3);

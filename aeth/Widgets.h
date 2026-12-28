@@ -86,6 +86,21 @@ private:
     Spring hover { 13.0f }, press { 30.0f, 0.8f }, speed { 6.0f }, angle { 7.0f, 1.0f, 0.004f };
 };
 
+// Round button that brings the news back.
+class NewsButton : public juce::Button, private Animated
+{
+public:
+    NewsButton();
+    void setOpen (bool o) { if (std::exchange (isOpen, o) != o) { open.target = o ? 1.0f : 0.0f; kick(); } }
+    void paintButton (juce::Graphics&, bool, bool) override;
+    void buttonStateChanged() override { hover.target = isOver() ? 1.0f : 0.0f; press.target = isDown() ? 1.0f : 0.0f; kick(); }
+
+private:
+    bool animate (double dt) override;
+    bool isOpen = false;
+    Spring hover { 13.0f }, press { 30.0f, 0.8f }, open { 12.0f };
+};
+
 class SearchBox : public juce::Component, private Animated, private juce::FocusChangeListener
 {
 public:

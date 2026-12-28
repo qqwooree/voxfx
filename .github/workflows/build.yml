@@ -165,6 +165,20 @@ jobs:
               test -d "$VST3/$n.vst3"
               test -f "$APPS/$n.exe"
             done
+
+            # a DAW holds the plug-in: the update must say so in words and leave the old files whole
+            held=$(find "$VST3/Retake.vst3" -type f -name '*.vst3' | head -1); before=$(sha256sum < "$held")
+            powershell -Command "\$f=[IO.File]::Open('$(cygpath -w "$held")','Open','Read','Read'); Set-Content held.txt 1; Start-Sleep 25; \$f.Close()" & HOLD=$!
+            for i in $(seq 1 20); do test -f held.txt && break; sleep 0.5; done
+            "$AETH" --aeth-install retake > busy.txt 2>&1 || true
+            cat busy.txt
+            grep -q "FL Studio" busy.txt
+            test "$before" = "$(sha256sum < "$held")"
+            test ! -e "$VST3/Retake.vst3.new"
+            wait $HOLD
+            "$AETH" --aeth-install retake | tee busy.txt
+            grep -q "install: ok" busy.txt
+            echo "busy plug-in: ok"
           fi
           "$AETH" --aeth-list | cat
 

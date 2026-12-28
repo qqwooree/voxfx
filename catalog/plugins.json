@@ -1,12 +1,37 @@
 {
   "launcher": {
-    "version": "1.4.1",
-    "notes": "New pictures of the plug-ins. The picture of a new plug-in no longer stays empty.",
+    "version": "1.5.0",
+    "notes": "News on top of the library. Updates no longer break when FL Studio is open.",
     "homepage": "https://qqwooree.github.io/aeth/",
-    "notes_ru": "Новые картинки плагинов. У новинок картинка больше не остаётся пустой.",
+    "notes_ru": "Новости прямо в библиотеке. Обновление больше не ломается, если открыт FL Studio.",
     "author": "qqwooree",
     "author_url": "https://t.me/qqwooree"
   },
+  "news": [
+    {
+      "id": "aeth-1-5",
+      "date": "2026-12-28",
+      "title": "News, right inside Aeth",
+      "title_ru": "Новости теперь прямо в Aeth",
+      "text": "New plug-ins, updates and what is coming next will show up here. If FL Studio is open during an update, Aeth now asks you to close it and the old version keeps working.",
+      "text_ru": "Здесь будут новые плагины, обновления и то, что готовится. А если во время обновления открыт FL Studio, Aeth попросит его закрыть, и старая версия останется целой.",
+      "button": "Telegram",
+      "url": "https://t.me/qqwooree"
+    }
+  ],
+  "soon": [
+    {
+      "title": "Invite",
+      "text": "FL Studio for two: a friend works in your project.",
+      "text_ru": "FL Studio на двоих: друг работает в твоём проекте."
+    },
+    {
+      "title": "And more",
+      "title_ru": "И не только",
+      "text": "Ideas are welcome in Telegram.",
+      "text_ru": "Идеи для плагинов пиши в Telegram."
+    }
+  ],
   "plugins": [
     {
       "id": "intake",
