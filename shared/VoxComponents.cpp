@@ -59,16 +59,25 @@ VoxButton::VoxButton (Style s, const VoxText& t, const juce::String& i, float te
 
 void VoxButton::setText (const VoxText& t, const juce::String& i)
 {
-    if (text.en == t.en && icon == i) return;
+    if (text.en == t.en && icon == i && label.isEmpty()) return;
     text = t;
     icon = i;
+    label.clear();
     setTitle (t.get());
+    repaint();
+}
+
+void VoxButton::setLabel (const juce::String& s)
+{
+    if (label == s) return;
+    label = s;
+    setTitle (s);
     repaint();
 }
 
 int VoxButton::getIdealWidth() const
 {
-    const auto t = text.host();
+    const auto t = (label.isNotEmpty() ? label : text.host());
     const bool quiet = style == Style::quiet || style == Style::quietOnDark;
     return juce::GlyphArrangement::getStringWidthInt (VoxLookAndFeel::font (size, true), t)
            + (icon.isNotEmpty() ? (int) size + (t.isEmpty() ? 0 : 9) : 0) + (quiet ? 22 : 40);
@@ -125,7 +134,7 @@ void VoxButton::paintButton (juce::Graphics& g, bool, bool down)
     if (! isEnabled())
         fg = fg.withMultipliedAlpha (0.45f);
 
-    const auto str = text.host();
+    const auto str = (label.isNotEmpty() ? label : text.host());
     const auto f = VoxLookAndFeel::font (size, true);
     const float tw = str.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (f, str);
     const float iw = icon.isEmpty() ? 0.0f : (str.isEmpty() ? juce::jmin (20.0f, r.getHeight() * 0.5f) : size);

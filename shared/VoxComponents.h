@@ -42,6 +42,7 @@ public:
     VoxButton (Style s, const VoxText& t = {}, const juce::String& iconName = {}, float textSize = 15.0f);
 
     void setText (const VoxText& t, const juce::String& iconName = {});
+    void setLabel (const juce::String&);        // a text that is not known beforehand, like a key or a tempo
     void setStyle (Style s) { if (style != s) { style = s; repaint(); } }
     int getIdealWidth() const;
 
@@ -51,7 +52,7 @@ private:
 
     Style style;
     VoxText text;
-    juce::String icon;
+    juce::String label, icon;
     float size;
     VoxFade over { *this };
 };

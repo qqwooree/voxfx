@@ -107,6 +107,16 @@ function(voxfx_add_plugin target product_name plugin_code)
     else()
         set(_web FALSE)
     endif()
+    # an instrument gets notes from the DAW and sits in the channel rack
+    if(AETH_IS_INSTRUMENT)
+        set(_synth TRUE)
+        set(_kind Instrument Tools)
+        set(_au kAudioUnitType_MusicDevice)
+    else()
+        set(_synth FALSE)
+        set(_kind Fx)
+        set(_au kAudioUnitType_Effect)
+    endif()
     juce_add_plugin(${target}
         VERSION ${AETH_VERSION_${_id}}
         COMPANY_NAME "Aeth"
@@ -115,13 +125,13 @@ function(voxfx_add_plugin target product_name plugin_code)
         PLUGIN_CODE ${plugin_code}
         FORMATS VST3 AU Standalone
         PRODUCT_NAME "${product_name}"
-        IS_SYNTH FALSE
-        NEEDS_MIDI_INPUT FALSE
+        IS_SYNTH ${_synth}
+        NEEDS_MIDI_INPUT ${_synth}
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-        VST3_CATEGORIES Fx
-        AU_MAIN_TYPE kAudioUnitType_Effect
+        VST3_CATEGORIES ${_kind}
+        AU_MAIN_TYPE ${_au}
         NEEDS_WEB_BROWSER ${_web}
         NEEDS_WEBVIEW2 ${_web}
         COPY_PLUGIN_AFTER_BUILD ${VOXFX_COPY_PLUGINS})
@@ -203,6 +213,18 @@ voxfx_add_plugin(Invite "Invite" Invt ${INVITE_SOURCES})
 target_include_directories(Invite PRIVATE invite)
 unset(AETH_NEEDS_WEB)
 unset(AETH_EXTRA_LIBS)
+
+# Intone: finds chords, a bass and a second melody for a melody
+set(INTONE_SOURCES
+    intone/Music.cpp
+    intone/MidiFiles.cpp
+    intone/Synth.cpp
+    intone/IntoneProcessor.cpp
+    intone/IntoneEditor.cpp)
+set(AETH_IS_INSTRUMENT ON)
+voxfx_add_plugin(Intone "Intone" Intn ${INTONE_SOURCES})
+target_include_directories(Intone PRIVATE intone)
+unset(AETH_IS_INSTRUMENT)
 
 # --- Aeth: launcher that installs / updates the plug-ins from the signed online catalog ---
 option(AETH_DEV "Developer build of Aeth: allows a local test catalog via AETH_CATALOG_URL" OFF)
@@ -333,4 +355,16 @@ if(VOXFX_BUILD_TESTS)
     target_include_directories(IntoneTest PRIVATE intone)
     target_compile_definitions(IntoneTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(IntoneTest PRIVATE juce::juce_audio_basics PUBLIC juce::juce_recommended_config_flags)
+
+    # the whole plug-in: recording, playing, files, the window
+    juce_add_console_app(IntoneWindowTest PRODUCT_NAME "IntoneWindowTest")
+    target_sources(IntoneWindowTest PRIVATE tests/IntoneWindowTest.cpp ${INTONE_SOURCES} ${VOXFX_SHARED_SOURCES})
+    target_include_directories(IntoneWindowTest PRIVATE intone shared aeth)
+    if(MSVC)
+        target_compile_options(IntoneTest PRIVATE /utf-8)
+        target_compile_options(IntoneWindowTest PRIVATE /utf-8)
+    endif()
+    target_compile_definitions(IntoneWindowTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(IntoneWindowTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+        PUBLIC juce::juce_recommended_config_flags)
 endif()

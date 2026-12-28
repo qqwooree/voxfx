@@ -311,7 +311,7 @@ static std::vector<Progression> findProgressions (const Notes& melody, int bars,
             if (each == 4 && line.size() > 2) continue;
             std::vector<int> perBar;
             for (int b = 0; b < bars; ++b) perBar.push_back (line[(size_t) (b / each) % line.size()]);
-            const double pace = each == 1 ? (line.size() == 2 ? -0.05 : 0.06 * (1.0 - style.slow)) : each == 2 ? 0.06 * style.slow : -0.05;
+            const double pace = each == 1 ? (line.size() == 2 ? -0.05 : 0.06 * (1.0 - style.slow)) : each == 2 ? 0.06 * style.slow - (line.size() == 2 ? 0.05 : 0.0) : -0.05;
             add (perBar, liked + pace);
         }
     }

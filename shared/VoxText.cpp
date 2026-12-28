@@ -55,5 +55,6 @@ juce::String VoxText::host() const
 {
     static const bool fl = juce::PluginHostType().isFruityLoops();
     static const VoxText daw { "your DAW", "программе" };
-    return get().replace ("%HOST", fl ? juce::String ("FL Studio") : daw.get());
+    static const VoxText into { "your DAW", "программу" }, with { "your DAW", "программой" };      // Russian needs other endings
+    return get().replace ("%INTO", fl ? juce::String ("FL Studio") : into.get()).replace ("%WITH", fl ? juce::String ("FL Studio") : with.get()).replace ("%HOST", fl ? juce::String ("FL Studio") : daw.get());
 }

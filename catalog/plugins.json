@@ -109,6 +109,26 @@
         "AU",
         "App"
       ]
+    },
+    {
+      "id": "intone",
+      "name": "Intone",
+      "version": "0.1.0",
+      "hold": true,
+      "category": "Melody",
+      "category_ru": "Мелодии и MIDI",
+      "released": "2026-12-29",
+      "tagline": "Chords, bass and a second melody for yours.",
+      "tagline_ru": "Аккорды, бас и вторая мелодия к твоей.",
+      "description": "Record a melody from the piano roll or drop a MIDI file. Intone finds the key and offers chords, a bass and a second melody in eight genres. Go through the variants, listen together with your project and drag the parts back as MIDI.",
+      "description_ru": "Запиши мелодию из пиано-ролла или брось MIDI-файл. Intone найдёт тональность и предложит аккорды, бас и вторую мелодию в восьми жанрах. Листай варианты, слушай вместе с проектом и перетаскивай партии обратно как MIDI.",
+      "changelog": "First version.",
+      "changelog_ru": "Первая версия.",
+      "formats": [
+        "VST3",
+        "AU",
+        "App"
+      ]
     }
   ]
 }

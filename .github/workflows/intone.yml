@@ -1,0 +1,73 @@
+name: Intone
+# Builds Intone alone, tests it on real Windows and macOS and packs it for trying out. Started by hand; publishes nothing.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  intone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: macos-15-intel, name: Mac }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      # the web view for the friend's window in Invite; a fixed version, checked by its hash
+      - name: WebView2 package
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p wv2/Microsoft.Web.WebView2
+          curl -sSfL -o wv2/p.zip https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.1901.177/microsoft.web.webview2.1.0.1901.177.nupkg
+          echo "464360d5eedcae0e95b0a3fe13c74b496bc9b542980ff8ecebd9ff7ea37ca39e  wv2/p.zip" | sha256sum -c
+          7z x -y -owv2/Microsoft.Web.WebView2 wv2/p.zip > /dev/null
+          echo "JUCE_WEBVIEW2_PACKAGE_LOCATION=$(cygpath -m "$PWD/wv2")" >> "$GITHUB_ENV"
+
+      - name: Build
+        shell: bash
+        run: |
+          universal=""; if [ "$RUNNER_OS" = macOS ]; then universal="-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"; fi
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON "$universal"
+          cmake --build build --config Release --parallel 4 --target Intone_All IntoneTest IntoneWindowTest
+
+      - name: Tests
+        shell: bash
+        timeout-minutes: 8
+        env:
+          AETH_INTONE_FOLDER: ${{ runner.temp }}/intone midi
+        run: |
+          find_test() { find "build/$1_artefacts" -type f \( -name "$1" -o -name "$1.exe" \) | head -1; }
+          "$(find_test IntoneTest)" check | tail -20
+          "$(find_test IntoneWindowTest)" check pictures
+
+      - name: Does a strict host accept it?
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          case "$RUNNER_OS" in Windows) f=pluginval_Windows.zip;; *) f=pluginval_macOS.zip;; esac
+          curl -sSfL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/$f"
+          mkdir pv; (cd pv; 7z x -y ../pv.zip > /dev/null || unzip -q ../pv.zip)
+          p=$(find pv -type f \( -name pluginval -o -name pluginval.exe \) | head -1); chmod +x "$p"
+          "$p" --strictness-level 8 --timeout-ms 120000 --validate "$PWD/build/Intone_artefacts/Release/VST3/Intone.vst3" > pv.txt 2>&1 || { tail -60 pv.txt; exit 1; }
+          tail -5 pv.txt
+
+      - name: Pack
+        shell: bash
+        run: |
+          v=$(python -c "import json;print(next(p['version'] for p in json.load(open('catalog/plugins.json',encoding='utf-8'))['plugins'] if p['id']=='intone'))" || python3 -c "import json;print('0.1.0')")
+          tools/package_plugin.sh Intone "$v" build dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Intone-${{ matrix.name }}
+          path: dist/*.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: pictures
