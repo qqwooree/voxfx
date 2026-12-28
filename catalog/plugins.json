@@ -3,7 +3,7 @@
     "version": "1.5.0",
     "notes": "News on top of the library. Updates no longer break when FL Studio is open.",
     "homepage": "https://qqwooree.github.io/aeth/",
-    "notes_ru": "Новости прямо в библиотеке. Обновление больше не ломается, если открыт FL Studio.",
+    "notes_ru": "Новости видно прямо в лаунчере. Обновление больше не сломает плагин, если забыл закрыть FL Studio.",
     "author": "qqwooree",
     "author_url": "https://t.me/qqwooree"
   },
@@ -12,9 +12,9 @@
       "id": "aeth-1-5",
       "date": "2026-12-28",
       "title": "News, right inside Aeth",
-      "title_ru": "Новости теперь прямо в Aeth",
+      "title_ru": "Новости теперь в лаунчере",
       "text": "New plug-ins, updates and what is coming next will show up here. If FL Studio is open during an update, Aeth now asks you to close it and the old version keeps working.",
-      "text_ru": "Здесь будут новые плагины, обновления и то, что готовится. А если во время обновления открыт FL Studio, Aeth попросит его закрыть, и старая версия останется целой.",
+      "text_ru": "Здесь видно, какой плагин вышел и что обновилось. И ещё: если забыл закрыть FL Studio, обновление больше не сломает плагин.",
       "button": "Telegram",
       "url": "https://t.me/qqwooree"
     }
@@ -23,13 +23,13 @@
     {
       "title": "Invite",
       "text": "FL Studio for two: a friend works in your project.",
-      "text_ru": "FL Studio на двоих: друг работает в твоём проекте."
+      "text_ru": "Делайте бит вдвоём в одном FL Studio."
     },
     {
       "title": "And more",
-      "title_ru": "И не только",
+      "title_ru": "Твоя идея",
       "text": "Ideas are welcome in Telegram.",
-      "text_ru": "Идеи для плагинов пиши в Telegram."
+      "text_ru": "Напиши в Telegram, какой плагин нужен."
     }
   ],
   "plugins": [
