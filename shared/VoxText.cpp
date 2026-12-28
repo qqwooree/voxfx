@@ -53,7 +53,11 @@ juce::String VoxText::get() const
 
 juce::String VoxText::host() const
 {
+   #if VOXFX_TESTS
+    static const bool fl = juce::SystemStats::getEnvironmentVariable ("AETH_IN_FL", {}).isNotEmpty();       // pictures as they look there
+   #else
     static const bool fl = juce::PluginHostType().isFruityLoops();
+   #endif
     static const VoxText daw { "your DAW", "программе" };
     static const VoxText into { "your DAW", "программу" }, with { "your DAW", "программой" };      // Russian needs other endings
     return get().replace ("%INTO", fl ? juce::String ("FL Studio") : into.get()).replace ("%WITH", fl ? juce::String ("FL Studio") : with.get()).replace ("%HOST", fl ? juce::String ("FL Studio") : daw.get());

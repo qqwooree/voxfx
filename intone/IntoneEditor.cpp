@@ -69,7 +69,7 @@ void SongCard::refresh()
     melodyButton.setText (proc.melodyOn ? VoxText { "Melody: on", "Мелодия слышна" } : VoxText { "Melody: off", "Мелодия молчит" });
     light[3]->to (proc.melodyOn ? 1.0f : 0.35f);
     if (listening || (has && proc.isSounding())) startTimerHz (60);
-    else shownPosition = -1.0f;
+    shownPosition = has && proc.isSounding() ? (float) proc.getPosition() : -1.0f;
     resized();
     repaint();
 }
@@ -430,7 +430,7 @@ IntoneEditor::IntoneEditor (IntoneProcessor& p)
         setHint (c->handle, dragHint[i]);
         setHint (c->density, densityHint[i]);
         setHint (c->onOff, { "Switches this part on or off", "Включает и выключает эту партию" });
-        c->handle.onTaken = [this] { proc.exported = true; updateState(); };
+        c->handle.onTaken = [this, i] { proc.taken (i); };
         addAndMakeVisible (*c);
     }
     setHint (languageButton, { "Перейти на русский", "Switch to English" });
@@ -458,8 +458,8 @@ IntoneEditor::IntoneEditor (IntoneProcessor& p)
     genres.onSelect = [this] (int i) { proc.setGenre ((Genre) i); };
     keyButton.onClick = [this] { showKeyMenu(); };
     tempoButton.onClick = [this] { showTempoMenu(); };
-    followSwitch.onClick = [this] { proc.followHost = followSwitch.getToggleState(); };
-    everything.onTaken = [this] { proc.exported = true; updateState(); };
+    followSwitch.onClick = [this] { proc.setFollowing (followSwitch.getToggleState()); };
+    everything.onTaken = [this] { proc.taken (-1); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &languageButton, &helpButton, &gearButton, &steps, &guide, &card, &genres, &keyButton, &tempoButton, &followSwitch, &everything }) addAndMakeVisible (c);
     addChildComponent (help);
@@ -517,7 +517,8 @@ void IntoneEditor::updateState()
         byHand { { "I'm listening", "Слушаю" }, { "Play to the end and press \"Done\"", "Доиграй до конца и нажми «Готово»" } },
         found { { "Done, have a listen", "Готово, послушай" }, { "Chords, bass and a second melody for your melody", "Аккорды, бас и вторая мелодия к твоей" } },
         choose { { "Choose what you like", "Выбери, что нравится" }, { "The arrows change chords and rhythm. Then drag the parts into %HOST", "Стрелки меняют аккорды и ритм. Потом тащи партии в %INTO" } },
-        done { { "The notes are in %HOST", "Ноты в %HOST" }, { "Give them your own sounds. You can go on choosing here", "Поставь на них свои звуки. Здесь можно подбирать дальше" } },
+        done { { "The notes are in %HOST", "Ноты в %HOST" }, { "Give them your own sounds. Switch off here what already plays there", "Поставь на них свои звуки. Что уже играет там, здесь выключи" } },
+        all { { "The notes are in %HOST", "Ноты в %HOST" }, { "Give them your own sounds. I am silent now so that nothing sounds twice", "Поставь на них свои звуки. Я пока молчу, чтобы ничего не звучало дважды" } },
         silent { { "No sound?", "Нет звука?" }, { "The plug-in is not running in %HOST. Check the sound device", "Плагин в %HOST пока не запущен. Проверь звуковую карту" } };
     static const Say issues[] =
     {
@@ -541,7 +542,7 @@ void IntoneEditor::updateState()
         button.setText ({ "Listen", "Слушать" }, "play");
         button.onClick = [this] { proc.play(); };
     }
-    else if (has) say = proc.exported ? &done : &choose;
+    else if (has) say = ! proc.exported ? &choose : proc.isQuietNow() ? &all : &done;
     if (button.isVisible() != showButton) button.setVisible (showButton);
     guide.resized();
     guide.setTexts (say->title.host(), say->text.host());

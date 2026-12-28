@@ -135,6 +135,7 @@ int IntoneProcessor::getNumVariants (Part p) const
 
 void IntoneProcessor::rebuild()
 {
+    if (std::exchange (quietNow, false)) followHost = true;       // something new to hear
     exported = false;
     harmonies = numHarmonies (melody, choice);
     song = accompany (melody, choice);
@@ -258,6 +259,17 @@ juce::String IntoneProcessor::describeFile (int part) const
     static const char* const names[] = { "Chords", "Bass", "Second melody" };
     juce::String key = choice.key.name().replace (" minor", "m").replace (" major", "");
     return juce::String (part < 0 ? "Intone" : names[part]) + " " + key + " " + juce::String (juce::roundToInt (getBpm()));
+}
+
+void IntoneProcessor::taken (int part)
+{
+    exported = true;
+    if (part < 0 && followHost)                          // otherwise everything would sound twice
+    {
+        followHost = false;
+        quietNow = true;
+    }
+    sendChangeMessage();
 }
 
 juce::File IntoneProcessor::writeFile (int part)
@@ -396,7 +408,6 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         else if (m.isAllNotesOff() || m.isAllSoundOff()) synth.releaseAll();
     }
     clock += blockBeats;
-    if (const int key = keyRequest.exchange (-1); key >= 0) synth.noteOn (IntoneSynth::melody, key, 0.8f, 0, (int) (0.35 * sampleRate));
 
     // ---- the loop ----
     synth.setLevel (IntoneSynth::chords, partAudible[chordPart] ? 1.0f : 0.0f);
@@ -463,6 +474,7 @@ void IntoneProcessor::getStateInformation (juce::MemoryBlock& block)
     x.setAttribute ("bpm", ownBpm);
     x.setAttribute ("melodyOn", melodyOn);
     x.setAttribute ("followHost", followHost.load());
+    x.setAttribute ("quietNow", quietNow);
     x.setAttribute ("listened", listened);
     x.setAttribute ("exported", exported);
     copyXmlToBinary (x, block);
@@ -507,7 +519,9 @@ void IntoneProcessor::setStateInformation (const void* data, int size)
     sharedBpm = ownBpm;
     melodyOn = x->getBoolAttribute ("melodyOn", true);
     followHost = x->getBoolAttribute ("followHost", true);
+    quietNow = false;
     rebuild();
+    quietNow = x->getBoolAttribute ("quietNow") && ! followHost;
     listened = x->getBoolAttribute ("listened");
     exported = x->getBoolAttribute ("exported");
 }

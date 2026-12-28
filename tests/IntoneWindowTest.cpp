@@ -169,6 +169,11 @@ static void check()
         runBlocks (p, &daw, 8.0);
         expect (runBlocks (p, &daw, 2.0) < 1.0e-3f, "and not when it is switched off");
         p.followHost = true;
+        p.taken (-1);
+        runBlocks (p, &daw, 8.0);
+        expect (p.isQuietNow() && runBlocks (p, &daw, 2.0) < 1.0e-3f, "silent once the project has the notes");
+        p.stepHarmony (1);
+        expect (runBlocks (p, &daw, 8.0) > 0.1f && ! p.isQuietNow(), "heard again after a change");
         // changing everything while it plays
         juce::Random r (5);
         float top = 0.0f;
@@ -287,7 +292,7 @@ static void check()
                 snapshot (e, (lang + "5_playing").toRawUTF8());
                 e.getCard().setSpotlight (secondPart);
                 p.stop();
-                p.exported = true;
+                p.taken (-1);
                 snapshot (e, (lang + "6_done").toRawUTF8());
                 expect (e.getStep() == 3, "all steps ticked after the drag");
                 e.showHelp();
@@ -340,11 +345,64 @@ static int render (const juce::String& source, int genre, const juce::File& out,
     return 0;
 }
 
+// every frame of the window for the promo video: 16 bars at 140 BPM, 60 pictures a second; worker k of n
+static int film (const juce::File& out, int k, int n)
+{
+    VoxFade::instant = true;
+    VoxSettings::setRussian (true);
+    out.createDirectory();
+    const auto notes = exampleNotes();
+    P p; Daw daw;
+    p.setPlayHead (&daw);
+    p.prepareToPlay (48000.0, 512);
+    runBlocks (p, &daw, 0.1);
+    p.startListening();
+    daw.playing = true;
+    IntoneEditor e (p);
+    int scene = -1;
+    juce::AudioBuffer<float> block (2, 512);
+    for (int f = 0; f < 1646; ++f)
+    {
+        const double beat = f / 60.0 * 140.0 / 60.0;
+        if (beat < 15.95) { if (beat > daw.ppq) runBlocks (p, &daw, beat - daw.ppq, &notes); }
+        else
+        {
+            const int now = beat < 23.98 ? 0 : beat < 31.98 ? 1 : beat < 39.98 ? 2 : beat < 47.98 ? 3 : 4;
+            if (scene < 0) { daw.playing = false; p.setMelody (notes, 4, false, VoxText { "Recorded melody", "Записанная мелодия" }.get()); p.play(); }
+            if (scene != now)
+            {
+                scene = now;
+                p.setOn (bassPart, now >= 1);
+                p.setOn (secondPart, now >= 2);
+                if (now == 3) p.setGenre (Genre::drill);
+                if (now == 4) p.setGenre (Genre::rnb);
+            }
+            if (f % n == k)
+            {
+                juce::MidiBuffer midi;
+                p.seek (std::fmod (beat, 16.0));
+                p.processBlock (block, midi);
+                p.pollNow();
+            }
+        }
+        if (f % n != k) continue;
+        e.refreshNow();
+        const auto img = e.createComponentSnapshot (e.getLocalBounds(), true, 2.4f);
+        juce::FileOutputStream o (out.getChildFile (juce::String (f).paddedLeft ('0', 5) + ".jpg"));
+        juce::JPEGImageFormat j;
+        j.setQuality (0.95f);
+        j.writeImageToStream (img, o);
+    }
+    if (k == 0) for (int part = 0; part < numParts; ++part) p.writeFile (part);      // the notes for the last scene
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::StringArray a (argv + 1, argc - 1);
     if (a.size() >= 4 && a[0] == "render") return render (a[1], a[2].getIntValue(), juce::File (a[3]), a.size() > 4 ? a[4].getIntValue() : -1);
+    if (a.size() >= 4 && a[0] == "film") return film (juce::File (a[1]), a[2].getIntValue(), a[3].getIntValue());
     if (a.size() < 2 || a[0] != "check") { std::cout << "check <dir> | render <file|example> <genre> <dir>" << std::endl; return 2; }
     shots = juce::File (a[1]);
     shots.createDirectory();

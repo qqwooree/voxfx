@@ -59,7 +59,7 @@ public:
     void seek (double beat) { seekTo = beat; }
     bool melodyOn = true;                                 // heard while playing here
     std::atomic<bool> followHost { true };
-    void previewKey (int pitch) { keyRequest = pitch; }
+    void setFollowing (bool b) { followHost = b; quietNow = false; sendChangeMessage(); }
     int getBlockCounter() const { return blocks; }
     bool listened = false, exported = false;
 
@@ -67,6 +67,8 @@ public:
     static juce::File getFolder();
     juce::File writeFile (int part);                      // a music::Part, or -1 for everything that is on
     juce::String describeFile (int part) const;
+    void taken (int part);                                // it was dragged away
+    bool isQuietNow() const { return quietNow; }          // the project plays the notes itself now
 
     // ---- AudioProcessor ----
     void prepareToPlay (double, int) override;
@@ -102,7 +104,7 @@ private:
     music::Song song;
     int harmonies = 0;
     std::array<bool, music::numParts> on { true, true, true };
-    bool genreChosen = false;
+    bool genreChosen = false, quietNow = false;
     double ownBpm = 140.0;
     Issue issue = Issue::none;
 
@@ -121,7 +123,7 @@ private:
     std::atomic<bool> playing { false }, hostPlaying { false }, silence { false }, melodyAudible { true };
     std::array<std::atomic<bool>, music::numParts> partAudible;
     std::atomic<double> position { 0.0 }, seekTo { -1.0 }, hostBpm { 0.0 }, sharedBpm { 140.0 };
-    std::atomic<int> blocks { 0 }, keyRequest { -1 }, hostMetre { 4 };
+    std::atomic<int> blocks { 0 }, hostMetre { 4 };
     double sampleRate = 44100.0, expectedPpq = -1.0;
     bool wasSounding = false;
 

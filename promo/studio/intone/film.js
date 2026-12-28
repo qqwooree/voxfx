@@ -1,0 +1,5 @@
+// node film.js <page.html> <out dir> <k> <of> | node film.js <page.html> <out dir> at <seconds ...>
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path');(async()=>{const [page,dir,...a]=process.argv.slice(2);const h=+(fs.readFileSync(page,'utf8').match(/const H=(\d+)/)[1]);
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:1080,height:h}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('file://'+path.resolve(page));await p.evaluate(()=>document.fonts.ready);fs.mkdirSync(dir,{recursive:true});
+const N=Math.round(await p.evaluate(()=>LEN)*60),c=await p.context().newCDPSession(p),list=a[0]=='at'?a.slice(1).map(x=>Math.round(x*60)):Array.from({length:N},(_,i)=>i).filter(i=>i%+a[1]==+a[0]);
+for(const i of list){await p.evaluate(async t=>{await draw(t);await new Promise(r=>requestAnimationFrame(()=>r()))},i/60);const {data}=await c.send('Page.captureScreenshot',{format:'jpeg',quality:96});fs.writeFileSync(`${dir}/${String(i).padStart(5,'0')}.jpg`,Buffer.from(data,'base64'))}await b.close()})()
