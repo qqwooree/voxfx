@@ -50,7 +50,7 @@ body{{width:1080px;height:{H}px;position:relative;overflow:hidden;background:#df
 <div id=box><div id=win><img id=a><img id=b></div></div>
 {rows}<div id=chip>Intone F#m 140.mid</div>
 {head(0,'Есть только|мелодия?')}{head(1,'Запиши её|в Intone')}{head(2,'Он подберёт|аккорды')}{head(3,'Добавит|бас')}{head(4,'И вторую|мелодию')}{head(5,'Выбери|свой жанр')}{head(6,'И тащи ноты|в FL Studio')}
-<div id=end><svg id=mk width=300 height=300 viewBox="-108 -108 216 216" fill=#151716>{logo}</svg><b>Intone</b><p>Подберёт аккорды, бас<br>и вторую мелодию к твоей</p><u>Скоро в Aeth</u></div>
+<div id=end><svg id=mk style="overflow:visible" width=300 height=300 viewBox="-108 -108 216 216" fill=#151716>{logo}</svg><b>Intone</b><p>Подберёт аккорды, бас<br>и вторую мелодию к твоей</p><u>Скоро в Aeth</u></div>
 <svg id=cur viewBox="0 0 24 24"><path d="M5 2.5v16.2l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#141514" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>
 <script>
 const H={H},BOX={BOX},BAR=4*60/140,LEN=18*BAR; window.LEN=LEN;'''+r'''
@@ -69,7 +69,7 @@ window.draw=async t=>{
   const b=t/BAR,f=Math.round(t*60),a=2*Math.PI*t/LEN;$('.mist').style.transform=`translate(${Math.sin(a)*46}px,${Math.cos(a)*26}px) scale(1.04)`;
   // the picture of this moment; at a change the old one fades out on top
   await set($('#a'),f);let fade=0;
-  for(const c of [4,6,8,10,12]){const u=t-c*BAR;if(u>=0&&u<.26){fade=1-E(u/.26);await set($('#b'),Math.ceil(c*BAR*60)-2)}}
+  for(const c of [411,617,823,1029,1234])if(f>=c&&f<c+16){fade=1-E((f-c+1)/17);await set($('#b'),c-1)}       // the frames where the film changes
   $('#b').style.opacity=fade;
   // the box: a tall view, lower for the last scene, then away
   const d=E(at(t,13.75*BAR,.75)),out=E(at(t,15.72*BAR,.55)),come=1;
