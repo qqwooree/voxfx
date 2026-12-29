@@ -40,7 +40,7 @@ namespace music
     Melody tidy (Notes, int beatsPerBar, bool snapToGrid);       // moves it to the bar line, finds the length
     Notes repeated (const Melody&, double beats);
 
-    struct KeyGuess { Key best, second; float confidence = 0.0f; };
+    struct KeyGuess { Key best, second; float confidence = 0.0f; };    // the second one has other notes; confidence: how likely the notes of the best are right, 0..1
     KeyGuess findKey (const Melody&);
 
     struct Chord

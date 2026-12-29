@@ -102,56 +102,60 @@ static double accentAt (double start, int beatsPerBar)
     return std::abs (inBeat - 0.5) < 0.02 ? 1.0 : 0.85;
 }
 
-static double bestFit (const Melody&, const Key&);      // how well the most usual chords of a key carry the melody
+// Weights learnt from 2,786 pieces of real songs with known keys (POP909). Every row is counted from the tonic of the major scale.
+namespace weights
+{
+    static const double sounding[12] = { 4.7, -0.81, -1.22, -0.09, 7.48, -3.75, -3.86, 1.13, 0.16, 3.08, -1.54, -5.27 },      // how long a note sounds
+                        present[12] = { 3.06, -2.35, 1.18, -1.89, 2.59, -0.47, -3.64, 2.34, 0.25, 1.98, -3.89, 0.84 };        // whether it is there at all
+    // minor against major once the scale is clear
+    static const double minorSounding[12] = { -4.57, 0.05, 0.04, -0.02, 1.74, -1.11, 0.21, -7.0, 0.14, 6.18, 0.02, 4.31 },
+                        minorLast[12] = { 0.43, 0.0, 0.26, -0.11, -0.39, -0.84, 0.05, 0.36, 0.15, -0.11, -0.17, 0.35 },
+                        minorLowest[12] = { -0.14, -0.06, 0.15, 0.0, 0.11, 0.11, -0.53, -0.35, 1.07, -0.06, 0.32, -0.61 },
+                        minorPhrase[12] = { -1.3, -0.31, -0.39, -0.03, 0.87, 0.12, 0.15, -0.42, 0.07, 1.02, 0.1, 0.13 };
+    static constexpr double minorAlways = 0.07 + 0.7;                                                                         // most beats are in minor
+}
 
 KeyGuess findKey (const Melody& m)
 {
-    static const double major[12] = { 5.0, 2.0, 3.5, 2.0, 4.5, 4.0, 2.0, 4.5, 2.0, 3.5, 1.5, 4.0 },
-                        minor[12] = { 5.0, 2.0, 3.5, 4.5, 2.0, 4.0, 2.0, 4.5, 3.5, 2.0, 3.0, 2.8 };      // after Temperley; the seventh of today's minor is the low one
-    double hist[12] = {};
-    for (auto& n : m.notes) hist[wrap (n.pitch)] += std::sqrt (juce::jlimit (0.1, 4.0, n.length)) * accentAt (n.start, m.beatsPerBar);
     KeyGuess g;
     if (m.notes.empty()) return g;
-
-    const auto& first = m.notes.front();
-    auto last = m.notes.front(), lowest = m.notes.front();
-    for (auto& n : m.notes)
+    double sounding[12] = {}, present[12] = {}, phrase[12] = {}, all = 0.0, phrases = 0.0;
+    int last = 0, lowest = 0;
+    for (size_t i = 0; i < m.notes.size(); ++i)
     {
-        if (n.start >= last.start) last = n;
-        if (n.pitch < lowest.pitch) lowest = n;
+        const auto& n = m.notes[i];
+        const auto pc = (size_t) wrap (n.pitch);
+        const double w = std::sqrt (juce::jlimit (0.1, 4.0, n.length)) * accentAt (n.start, m.beatsPerBar);
+        sounding[pc] += w;
+        all += w;
+        present[pc] = 1.0;
+        if (n.start >= m.notes[(size_t) last].start) last = (int) i;
+        if (n.pitch < m.notes[(size_t) lowest].pitch) lowest = (int) i;
+        if (i + 1 == m.notes.size() || m.notes[i + 1].start - n.end() >= 0.75 || n.length >= 1.9) { phrase[pc] += 1.0; phrases += 1.0; }
     }
     struct Score { Key key; double value; };
-    std::vector<Score> all;
+    std::array<Score, 12> scales;
+    double top = -1.0e9, sum = 0.0;
     for (int t = 0; t < 12; ++t)
-        for (int mode = 0; mode < 2; ++mode)
-        {
-            const double* p = mode == 1 ? minor : major;
-            double mh = 0.0, mp = 0.0;
-            for (int i = 0; i < 12; ++i) { mh += hist[i] / 12.0; mp += p[i] / 12.0; }
-            double hp = 0.0, hh = 0.0, pp = 0.0;
-            for (int i = 0; i < 12; ++i)
-            {
-                const double a = hist[wrap (t + i)] - mh, b = p[i] - mp;
-                hp += a * b; hh += a * a; pp += b * b;
-            }
-            double s = hh > 1.0e-9 ? hp / std::sqrt (hh * pp) : 0.0;
-            if (wrap (first.pitch - t) == 0) s += 0.07;
-            if (wrap (last.pitch - t) == 0) s += 0.05;
-            if (wrap (lowest.pitch - t) == 0) s += 0.04;
-            if (mode == 1) s += 0.06;                       // most beats are in minor
-            all.push_back ({ { t, mode == 1 }, s });
-        }
-    std::sort (all.begin(), all.end(), [] (const Score& a, const Score& b) { return a.value > b.value; });
-    // neighbours have almost the same notes: the one whose chords carry the melody better wins
-    if (all[0].value - all[1].value < 0.15)
     {
-        const double top = all[0].value;
-        for (auto& a : all) a.value = top - a.value < 0.2 ? a.value + 0.35 * bestFit (m, a.key) : a.value - 1.0;
-        std::sort (all.begin(), all.end(), [] (const Score& a, const Score& b) { return a.value > b.value; });
+        double scale = 0.0, minor = weights::minorAlways;
+        for (int i = 0; i < 12; ++i)
+        {
+            const auto pc = (size_t) wrap (t + i);
+            scale += weights::sounding[i] * sounding[pc] / all + weights::present[i] * present[pc];
+            minor += weights::minorSounding[i] * sounding[pc] / all + weights::minorPhrase[i] * phrase[pc] / juce::jmax (1.0, phrases);
+        }
+        minor += weights::minorLast[wrap (m.notes[(size_t) last].pitch - t)] + weights::minorLowest[wrap (m.notes[(size_t) lowest].pitch - t)];
+        const int first = wrap (m.notes.front().pitch - t), end = wrap (m.notes[(size_t) last].pitch - t);
+        if (first == end && (first == 0 || first == 9)) scale += 0.8;                    // begins and ends at home
+        scales[(size_t) t] = { minor > 0.0 ? Key { wrap (t + 9), true } : Key { t, false }, scale };
+        top = juce::jmax (top, scale);
     }
-    g.best = all[0].key;
-    g.second = all[1].key;
-    g.confidence = (float) juce::jlimit (0.0, 1.0, (all[0].value - all[1].value) / 0.15);
+    for (auto& s : scales) sum += std::exp (s.value - top);
+    std::stable_sort (scales.begin(), scales.end(), [] (const Score& a, const Score& b) { return a.value > b.value; });
+    g.best = scales[0].key;
+    g.second = scales[1].key;
+    g.confidence = (float) (1.0 / sum);
     return g;
 }
 
@@ -378,13 +382,6 @@ static std::vector<Progression> findProgressions (const Notes& melody, int bars,
     return list;
 }
 
-static double bestFit (const Melody& m, const Key& key)
-{
-    const int bars = juce::jmax (4, m.bars);
-    const auto list = findProgressions (repeated (m, bars * m.beatsPerBar), bars, m.beatsPerBar, key, Genre::pop);
-    return list.empty() ? 0.0 : list.front().fit;
-}
-
 int numHarmonies (const Melody& m, const Choice& c)
 {
     if (m.isEmpty()) return 0;
@@ -588,6 +585,15 @@ static void playRhythm (const char* const* perBar, int bars, int beatsPerBar, co
     for (auto& e : events) onHit (e.start, e.length, e.symbol, e.bar);
 }
 
+// a key has to be let go before it is struck again
+static void letGo (Notes& notes)
+{
+    for (size_t i = 0; i < notes.size(); ++i)
+        for (size_t k = i + 1; k < notes.size() && notes[k].start < notes[i].end() + 1.0; ++k)      // nearly in order: a spread chord is a little late
+            if (notes[k].pitch == notes[i].pitch && notes[k].start > notes[i].start && notes[k].start < notes[i].end())
+                notes[i].length = juce::jmax (0.05, notes[k].start - notes[i].start);
+}
+
 static Notes makeChords (const Song& song, const Key& key, const Style& style, const Rhythm& rhythm, juce::uint32 seed)
 {
     Notes out;
@@ -772,6 +778,7 @@ static Notes makeSecond (const Song& song, const Key& key, const Style& style, c
             for (int d : { 3, 4, 5, 7, 8, 9, 12 })
             {
                 const int p = above ? top.pitch + d : top.pitch - d;
+                if (p < 48 || p > 98) continue;
                 const bool in = std::find (pcs.begin(), pcs.end(), wrap (p)) != pcs.end();
                 if (! in && ! key.has (p)) continue;
                 double c = (d == 3 || d == 4 ? 0.0 : d == 8 || d == 9 ? 0.15 : d == 5 || d == 7 ? 0.7 : 1.1) + (in ? 0.0 : top.length > 0.45 || onBeat ? 0.9 : 0.25);
@@ -931,6 +938,7 @@ Song accompany (const Melody& m, const Choice& choice)
     song.parts[chordPart] = makeChords (song, key, style, chordRhythm, (juce::uint32) (variant (chordPart) / (int) style.chords.size()));
     song.parts[bassPart] = makeBass (song, key, style, bassRhythm, *fill);
     song.parts[secondPart] = makeSecond (song, key, style, manner, density (secondPart), mix (77u, (juce::uint32) variant (secondPart)));
+    for (auto& part : song.parts) letGo (part);
     song.manner = { chordRhythm.manner, bassRhythm.manner, manner };
     return song;
 }

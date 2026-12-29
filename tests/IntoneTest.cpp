@@ -1,5 +1,6 @@
 // Tests of Intone's musical part.
 //   IntoneTest check                 rules that must hold for every melody, genre and variant
+//   IntoneTest songs <pieces> <answers>   the same rules on real melodies, see tests/intone_songs.py
 //   IntoneTest show <out dir>        what it offers, as JSON for tests/intone_sheet.py, and MIDI files
 #include "Music.h"
 #include <iostream>
@@ -59,6 +60,89 @@ static double clashes (const Notes& a, const Notes& b)       // share of the tim
     return all > 0.0 ? bad / all : 0.0;
 }
 
+// what must hold for every song
+static void rules (const Melody& melody, const Choice& c, const Song& s, const juce::String& where, std::set<juce::String>& manners)
+{
+    const auto again = accompany (melody, c);
+    for (int p = 0; p < numParts; ++p)
+    {
+        const auto& part = s.parts[(size_t) p];
+        check (again.parts[(size_t) p] == part, where + "the same again, part " + juce::String (p));
+        check (! part.empty(), where + "part " + juce::String (p) + " has notes (" + s.manner[(size_t) p] + ")");
+        std::map<int, double> until;
+        double before = -1.0;
+        for (auto& n : part)
+        {
+            check (n.start >= 0.0 && n.end() <= s.beats + 1.0e-6 && n.length > 0.05, where + "inside the loop, part " + juce::String (p));
+            check (n.velocity > 0.2f && n.velocity <= 1.0f, where + "velocity " + juce::String (n.velocity));
+            const int low = p == bassPart ? 26 : p == chordPart ? 43 : 48, high = p == bassPart ? 52 : p == chordPart ? 84 : 98;
+            check (n.pitch >= low && n.pitch <= high, where + "part " + juce::String (p) + " (" + s.manner[(size_t) p] + ") pitch " + juce::String (n.pitch));
+            if (until.count (n.pitch)) check (until[n.pitch] <= n.start + 1.0e-6, where + "a key is not struck while it is held, part " + juce::String (p) + " (" + s.manner[(size_t) p] + ")");
+            until[n.pitch] = n.end();
+            if (p == bassPart) { check (before <= n.start + 1.0e-6, where + "one bass note at a time"); before = n.end(); }
+        }
+        manners.insert (juce::String (p) + " " + s.manner[(size_t) p]);
+    }
+}
+
+// real melodies, see tests/intone_songs.py
+static void songs (const juce::File& pieces, const juce::File& answers)
+{
+    juce::StringArray lines, out;
+    pieces.readLines (lines);
+    std::set<juce::String> manners;
+    std::vector<double> fits, second, chord, against;
+    double ms = 0.0, slowest = 0.0;
+    int index = 0;
+    for (auto& line : lines)
+    {
+        const auto part = juce::StringArray::fromTokens (line, "|", {});
+        if (part.size() < 3) continue;
+        Notes notes;
+        for (auto& n : juce::StringArray::fromTokens (part[2], ";", {}))
+        {
+            const auto v = juce::StringArray::fromTokens (n, " ", {});
+            notes.push_back ({ v[0].getDoubleValue(), v[1].getDoubleValue(), v[2].getIntValue(), 0.8f });
+        }
+        const auto melody = tidy (notes, 4, false);
+        const auto k = findKey (melody);
+        out.add (part[0] + " " + juce::String (k.best.tonic) + " " + juce::String ((int) k.best.minor) + " " + juce::String (k.second.tonic) + " " + juce::String ((int) k.second.minor) + " " + juce::String (k.confidence, 2));
+        for (int v = 0; v < 2; ++v)
+        {
+            Choice c;
+            c.key = k.best;
+            c.genre = (Genre) ((index + v * 3) % numGenres);
+            if (v > 0) { c.harmony = 1 + index % 7; c.variant = { index % 7, index % 5, index % 9 }; c.density = { (float) (index % 5) / 4.0f, (float) (index % 3) / 2.0f, (float) (index % 4) / 3.0f }; }
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto s = accompany (melody, c);
+            const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+            ms += took;
+            slowest = juce::jmax (slowest, took);
+            const auto where = "~" + part[0] + "#" + juce::String (index) + " genre " + juce::String ((int) c.genre) + " variant " + juce::String (v) + ": ";
+            rules (melody, c, s, where, manners);
+            if (v == 0) fits.push_back (fitOf (s.melody, s.chords, 4));
+            second.push_back (clashes (s.parts[secondPart], s.melody));
+            chord.push_back (clashes (s.parts[chordPart], s.melody));
+            against.push_back (clashes (s.parts[secondPart], s.parts[chordPart]));
+        }
+        ++index;
+    }
+    answers.replaceWithText (out.joinIntoString ("\n") + "\n", false, false, "\n");
+    const auto say = [] (const char* what, std::vector<double> v)
+    {
+        std::sort (v.begin(), v.end());
+        double sum = 0.0;
+        for (double x : v) sum += x;
+        std::cout << "      " << juce::String (what).paddedRight (' ', 34) << "mean " << juce::String (sum / (double) v.size(), 3) << "  1 % " << juce::String (v[v.size() / 100], 2) << "  median " << juce::String (v[v.size() / 2], 2)
+                  << "  99 % " << juce::String (v[v.size() * 99 / 100], 2) << "  most " << juce::String (v.back(), 2) << std::endl;
+    };
+    say ("first chords carry the melody", fits);
+    say ("second melody rubs with the first", second);
+    say ("chords rub with the melody", chord);
+    say ("second melody rubs with the chords", against);
+    std::cout << "      " << index << " melodies, " << juce::String (ms / (2.0 * index), 2) << " ms each, slowest " << juce::String (slowest, 1) << std::endl;
+}
+
 static void checkAll()
 {
     int keysRight = 0;
@@ -94,26 +178,7 @@ static void checkAll()
                 const double fit = fitOf (s.melody, s.chords, s.beatsPerBar);
                 worstFit = juce::jmin (worstFit, fit);
                 if (v == 0) firstFit += fit;
-                const auto again = accompany (melody, c);
-                for (int p = 0; p < numParts; ++p)
-                {
-                    const auto& part = s.parts[(size_t) p];
-                    check (again.parts[(size_t) p] == part, where + "the same again, part " + juce::String (p));
-                    check (! part.empty(), where + "part " + juce::String (p) + " has notes (" + s.manner[(size_t) p] + ")");
-                    std::map<int, double> until;
-                    double before = -1.0;
-                    for (auto& n : part)
-                    {
-                        check (n.start >= 0.0 && n.end() <= s.beats + 1.0e-6 && n.length > 0.05, where + "inside the loop, part " + juce::String (p));
-                        check (n.velocity > 0.2f && n.velocity <= 1.0f, where + "velocity " + juce::String (n.velocity));
-                        const int low = p == bassPart ? 26 : p == chordPart ? 43 : 48, high = p == bassPart ? 52 : p == chordPart ? 84 : 98;
-                        check (n.pitch >= low && n.pitch <= high, where + "part " + juce::String (p) + " (" + s.manner[(size_t) p] + ") pitch " + juce::String (n.pitch));
-                        if (until.count (n.pitch)) check (until[n.pitch] <= n.start + 1.0e-6, where + "a key is not struck while it is held, part " + juce::String (p) + " (" + s.manner[(size_t) p] + ")");
-                        until[n.pitch] = n.end();
-                        if (p == bassPart) { check (before <= n.start + 1.0e-6, where + "one bass note at a time"); before = n.end(); }
-                    }
-                    manners.insert (juce::String (p) + " " + s.manner[(size_t) p]);
-                }
+                rules (melody, c, s, where, manners);
                 clashSum += clashes (s.parts[secondPart], s.melody);
                 chordClash += clashes (s.parts[chordPart], s.melody);
                 const double sc = clashes (s.parts[secondPart], s.parts[chordPart]);
@@ -189,6 +254,7 @@ int main (int argc, char** argv)
 {
     const juce::StringArray args (argv + 1, argc - 1);
     if (args[0] == "show") show (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
+    else if (args[0] == "songs") songs (juce::File (args[1]), juce::File (args[2]));
     else checkAll();
     if (failures > 0) std::cout << failures << " FAILED" << std::endl;
     return failures > 0 ? 1 : 0;
