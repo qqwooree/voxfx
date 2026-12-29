@@ -208,7 +208,11 @@ static void checkAll()
     const auto s = accompany (tidy (wall, 4, false), {});
     check (! s.chords.empty(), "a wall of 4000 notes: " + juce::String (juce::Time::getMillisecondCounterHiRes() - t0, 0) + " ms");
     const auto late = tidy ({ { 8.0, 1.0, 60, 0.8f }, { 15.0, 1.1, 62, 0.8f } }, 4, false);
-    check (late.bars == 2 && late.notes[0].start == 0.0, "starts at its first bar, a tail is not a new bar");
+    const auto rest = tidy ({ { 20.0, 1.0, 60, 0.8f }, { 30.0, 1.1, 62, 0.8f } }, 4, false);
+    check (rest.bars == 4 && rest.notes[0].start == 4.0 && tidy (rest.notes, 4, false).notes == rest.notes, "an empty first bar of four stays");
+    check (late.bars == 4 && late.notes[0].start == 8.0, "two empty bars before two full ones stay, a tail is not a new bar");
+    const auto far = tidy ({ { 40.0, 1.0, 60, 0.8f }, { 47.0, 1.1, 62, 0.8f }, { 70.0, 1.0, 62, 0.8f } }, 4, false);
+    check (far.bars == 8 && far.notes[0].start == 0.0, "but never make the loop longer");
 }
 
 static void show (const juce::File& dir)

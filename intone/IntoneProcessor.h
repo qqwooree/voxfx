@@ -26,7 +26,7 @@ public:
     Issue getIssue() const { return issue; }
     bool loadFile (const juce::File&);
     void loadExample();
-    void setMelody (music::Notes, int beatsPerBar, bool snap, const juce::String& name);
+    void setMelody (music::Notes, int beatsPerBar, bool snap, const juce::String& name, int patternBars = 0, double projectBeat = -1.0);      // projectBeat: where in the project beat 0 of these notes is
     void clear();
     const music::Melody& getMelody() const { return melody; }
     const juce::String& getMelodyName() const { return melodyName; }
@@ -61,6 +61,7 @@ public:
     std::atomic<bool> followHost { true };
     void setFollowing (bool b) { followHost = b; quietNow = false; sendChangeMessage(); }
     int getBlockCounter() const { return blocks; }
+    int getNumStarted() const { return started; }        // notes, for the tests
     bool listened = false, exported = false;
 
     // ---- the files ----
@@ -117,13 +118,13 @@ private:
     };
     std::shared_ptr<const Loop> loop, retired;
     juce::SpinLock loopLock;
-    void playLoop (const Loop&, double from, double beats, int offset, double samplesPerBeat, bool withMelody);
+    double playLoop (const Loop&, double from, double beats, double samplesPerBeat, bool withMelody);      // returns where it stopped
 
     IntoneSynth synth;
     std::atomic<bool> playing { false }, hostPlaying { false }, silence { false }, melodyAudible { true };
     std::array<std::atomic<bool>, music::numParts> partAudible;
-    std::atomic<double> position { 0.0 }, seekTo { -1.0 }, hostBpm { 0.0 }, sharedBpm { 140.0 };
-    std::atomic<int> blocks { 0 }, hostMetre { 4 };
+    std::atomic<double> position { 0.0 }, seekTo { -1.0 }, hostBpm { 0.0 }, sharedBpm { 140.0 }, phase { 0.0 };      // phase: where in the project the loop begins
+    std::atomic<int> started { 0 }, blocks { 0 }, hostMetre { 4 };
     double sampleRate = 44100.0, expectedPpq = -1.0;
     bool wasSounding = false;
 
@@ -135,6 +136,9 @@ private:
     std::atomic<Listening> listening { Listening::off };
     std::atomic<bool> heardFromHost { false }, heardEnough { false };
     std::atomic<double> heardOrigin { 0.0 };              // beat where the first bar starts
+    std::atomic<double> patternStart { -1.0 }, patternEnd { -1.0 };      // known once the project has jumped back
+    double armedAt = -1.0;                                // the project was here when the listening began
+    bool secondRound = false;
     double clock = 0.0, lastHeard = 0.0;                  // beats, when the host stands still
     std::array<int, 128> openKeys;
     void hear (const juce::MidiMessage&, double beat);

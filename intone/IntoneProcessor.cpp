@@ -22,6 +22,7 @@ void IntoneProcessor::startListening()
     heardCount = 0;
     heardEnough = false;
     heardFromHost = false;
+    patternStart = patternEnd = -1.0;
     issue = Issue::none;
     listening = Listening::waiting;
     sendChangeMessage();
@@ -31,7 +32,7 @@ Notes IntoneProcessor::getHeard() const
 {
     Notes notes;
     const int n = heardCount;
-    const double origin = heardOrigin;
+    const double origin = patternStart >= 0.0 ? patternStart.load() : heardOrigin.load();
     for (int i = 0; i < n; ++i)
     {
         const auto& h = heard[(size_t) i];
@@ -57,17 +58,24 @@ void IntoneProcessor::finishListening (bool keep)
     }
     static const VoxText name { "Recorded melody", "Записанная мелодия" };
     const bool host = heardFromHost;
-    setMelody (std::move (notes), host ? hostMetre.load() : 4, loose * 5 > heardCount, name.get());
+    const int metre = host ? hostMetre.load() : 4;
+    const double first = patternStart, length = patternEnd - first;
+    int bars = 0;
+    if (host && first >= 0.0)
+        for (int b : { 1, 2, 4, 8, 16 }) if (std::abs (length - b * metre) < 0.05) bars = b;
+    setMelody (std::move (notes), metre, loose * 5 > heardCount, name.get(), bars, ! host ? -1.0 : first >= 0.0 ? first : heardOrigin.load());
     if (! host && ! hostPlaying) play();
 }
 
-void IntoneProcessor::setMelody (Notes notes, int beatsPerBar, bool snap, const juce::String& name)
+void IntoneProcessor::setMelody (Notes notes, int beatsPerBar, bool snap, const juce::String& name, int patternBars, double projectBeat)
 {
-    auto m = tidy (std::move (notes), beatsPerBar, snap);
+    const double before = notes.empty() ? 0.0 : std::min_element (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; })->start;
+    auto m = tidy (std::move (notes), beatsPerBar, snap, patternBars);
     if (m.isEmpty()) { issue = Issue::noNotes; sendChangeMessage(); return; }
     listening = Listening::off;
     issue = Issue::none;
     melody = std::move (m);
+    phase = projectBeat < 0.0 ? 0.0 : std::fmod (projectBeat + std::round ((before - melody.notes.front().start) / melody.beatsPerBar) * melody.beatsPerBar, 16.0 * melody.beatsPerBar);
     melodyName = name;
     guess = findKey (melody);
     choice.key = guess.best;
@@ -312,6 +320,7 @@ void IntoneProcessor::hear (const juce::MidiMessage& m, double beat)
         if (i >= maxHeard) { heardEnough = true; return; }
         if (now == Listening::waiting)
         {
+            openKeys.fill (-1);                          // keys held since an earlier recording
             const double bar = heardFromHost ? hostMetre.load() : 4.0;
             heardOrigin = heardFromHost ? std::floor ((beat + 0.13) / bar) * bar : beat;      // by hand: the first key is the first beat
             auto expected = Listening::waiting;
@@ -343,22 +352,27 @@ void IntoneProcessor::closeOpenKeys (double beat)
     }
 }
 
-void IntoneProcessor::playLoop (const Loop& l, double from, double beats, int offset, double samplesPerBeat, bool withMelody)
+double IntoneProcessor::playLoop (const Loop& l, double from, double beats, double samplesPerBeat, bool withMelody)
 {
     // from is inside the loop; a block may go over its end
-    while (beats > 1.0e-9)
+    double offset = 0.0;
+    while (beats > 0.0)
     {
-        const double to = juce::jmin (l.beats, from + beats);
+        const bool over = from + beats >= l.beats;
+        const double to = over ? l.beats : from + beats;
         auto e = std::lower_bound (l.events.begin(), l.events.end(), from, [] (const Loop::Event& ev, double t) { return ev.start < t; });
         for (; e != l.events.end() && e->start < to; ++e)
         {
             if (e->sound == IntoneSynth::melody && ! withMelody) continue;
-            synth.noteOn (e->sound, e->pitch, e->velocity, offset + juce::jmax (0, (int) ((e->start - from) * samplesPerBeat)), juce::jmax (1, (int) (e->length * samplesPerBeat)));
+            ++started;
+            synth.noteOn (e->sound, e->pitch, e->velocity, juce::jmax (0, (int) (offset + (e->start - from) * samplesPerBeat)), juce::jmax (1, (int) (e->length * samplesPerBeat)));
         }
+        if (! over) return to;
         beats -= to - from;
-        offset += (int) ((to - from) * samplesPerBeat);
+        offset += (to - from) * samplesPerBeat;
         from = 0.0;
     }
+    return from;
 }
 
 void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -383,12 +397,59 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (listening != Listening::off)
     {
         // the pattern came round or the project stopped: that was the melody
-        if (heardFromHost && listening == Listening::hearing && (! hostRuns || (jumped && expectedPpq >= 0.0)))
+        const bool moved = hostRuns && jumped && expectedPpq >= 0.0, cameRound = moved && ppq < expectedPpq;
+        if (listening == Listening::waiting)
         {
-            closeOpenKeys (expectedPpq);
-            heardEnough = true;
+            if (hostRuns && (! heardFromHost || moved)) { armedAt = ppq; secondRound = cameRound; }
+            heardFromHost = hostRuns;
         }
-        else if (listening == Listening::waiting) heardFromHost = hostRuns;
+        else if (heardFromHost && (! hostRuns || moved))
+        {
+            const double bar = hostMetre, start = std::floor ((ppq + 0.13) / bar) * bar, rounded = std::round (expectedPpq / bar) * bar;
+            const double end = std::abs (rounded - expectedPpq) < 0.3 ? rounded : expectedPpq;
+            const bool again = cameRound && ! secondRound && ppq < armedAt - 0.05;
+            // some hosts put the first notes of the new round into the last block of the old one
+            int kept = 0;
+            for (int i = 0; cameRound && i < heardCount; ++i)
+            {
+                auto& h = heard[(size_t) i];
+                if (h.start < end - 0.005) { if (! again) ++kept; continue; }
+                const int key = h.pitch;
+                const bool held = openKeys[(size_t) key] == i;
+                auto& to = heard[(size_t) kept];
+                to.start = juce::jmax (start, h.start - end + start);
+                to.end = held ? -1.0 : h.end - end + start;
+                to.pitch = key;
+                to.velocity = h.velocity;
+                if (held) openKeys[(size_t) key] = -1;
+                if (again && held) openKeys[(size_t) key] = kept;
+                if (! again)                             // the round is complete: it was heard at its beginning already
+                {
+                    bool there = false;
+                    for (int k = 0; k < kept; ++k) there = there || (heard[(size_t) k].pitch == key && std::abs (heard[(size_t) k].start - to.start) < 0.05);
+                    if (there) continue;
+                    if (held) to.end = to.start + 0.25;
+                }
+                ++kept;
+            }
+            if (cameRound && ! again) heardCount = kept;
+            if (! again) closeOpenKeys (juce::jmin (expectedPpq, end));
+            if (again)
+            {
+                for (int k = 0; k < 128; ++k) if (openKeys[(size_t) k] >= kept) openKeys[(size_t) k] = -1;
+                heardCount = kept;                       // it began in the middle of the pattern: once more, from the start
+                heardOrigin = start;
+                secondRound = true;
+            }
+            else
+            {
+                if (cameRound)                           // bars before the first note belong to the pattern as well
+                {
+                    if (start <= heardOrigin + 0.001) { patternEnd = end; patternStart = start; }
+                }
+                heardEnough = true;
+            }
+        }
         if (hostRuns && listening == Listening::hearing && heardFromHost && ppq - heardOrigin > 16.0 * hostMetre) { closeOpenKeys (ppq); heardEnough = true; }
         // by hand: two bars of silence end it
         if (! heardFromHost && listening == Listening::hearing && clock - lastHeard > 8.0 && std::all_of (openKeys.begin(), openKeys.end(), [] (int k) { return k < 0; })) heardEnough = true;
@@ -419,17 +480,24 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     {
         sounding = true;
         const double length = loop->beats;
-        double from = position;
+        double from = position, span = blockBeats;
         if (along)
         {
-            from = std::fmod (ppq, length);
+            from = std::fmod (ppq - phase, length);
             if (from < 0.0) from += length;
-            if (jumped) synth.releaseAll();
+            if (jumped || ! wasSounding) synth.releaseAll();
+            else
+            {
+                // go on exactly where the last block ended, so that no note falls between two blocks
+                double off = from - position;
+                if (off > length * 0.5) off -= length;
+                if (off < -length * 0.5) off += length;
+                if (std::abs (off) < 0.05) { from = position; span = juce::jmax (0.0, blockBeats + off); }
+            }
         }
         else if (const double s = seekTo.exchange (-1.0); s >= 0.0) { from = juce::jlimit (0.0, length - 0.001, s); synth.releaseAll(); }
         if (from >= length) from = 0.0;
-        playLoop (*loop, from, blockBeats, 0, samplesPerBeat, here && melodyAudible);
-        position = std::fmod (from + blockBeats, length);
+        position = playLoop (*loop, from, span, samplesPerBeat, here && melodyAudible);
     }
     else if (! here && ! along) sounding = false;
     else sounding = wasSounding;                          // the loop was just being replaced
@@ -459,6 +527,7 @@ void IntoneProcessor::getStateInformation (juce::MemoryBlock& block)
     x.setAttribute ("name", melodyName);
     x.setAttribute ("bars", melody.bars);
     x.setAttribute ("metre", melody.beatsPerBar);
+    x.setAttribute ("phase", phase.load());
     x.setAttribute ("tonic", choice.key.tonic);
     x.setAttribute ("minor", choice.key.minor);
     x.setAttribute ("genre", (int) choice.genre);
@@ -496,9 +565,10 @@ void IntoneProcessor::setStateInformation (const void* data, int size)
     stop();
     listening = Listening::off;
     issue = Issue::none;
-    melody = tidy (std::move (notes), x->getIntAttribute ("metre", 4), false);
     const int bars = x->getIntAttribute ("bars");
-    if (! melody.isEmpty() && (bars == 1 || bars == 2 || bars == 4 || bars == 8 || bars == 16)) melody.bars = juce::jmax (melody.bars, bars);
+    melody = tidy (std::move (notes), x->getIntAttribute ("metre", 4), false, bars == 1 || bars == 2 || bars == 4 || bars == 8 || bars == 16 ? bars : 0);
+    const double saved = x->getDoubleAttribute ("phase");
+    phase = std::isfinite (saved) && saved >= 0.0 && saved < 1000.0 ? saved : 0.0;
     melodyName = x->getStringAttribute ("name").substring (0, 120);
     guess = findKey (melody);
     choice.key = { juce::jlimit (0, 11, x->getIntAttribute ("tonic", 9)), x->getBoolAttribute ("minor", true) };

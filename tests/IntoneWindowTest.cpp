@@ -19,46 +19,54 @@ struct Daw : juce::AudioPlayHead
 {
     double bpm = 140.0, ppq = 0.0;
     bool playing = false;
+    int metre = 4;
     juce::Optional<PositionInfo> getPosition() const override
     {
         PositionInfo i;
         i.setBpm (bpm);
         i.setPpqPosition (ppq);
         i.setIsPlaying (playing);
-        i.setTimeSignature (juce::AudioPlayHead::TimeSignature { 4, 4 });
+        i.setTimeSignature (juce::AudioPlayHead::TimeSignature { metre, 4 });
         return i;
     }
 };
 
+static bool splitting = true;       // hosts that begin a new block when the pattern comes round, and hosts that do not
 static float runBlocks (P& p, Daw* daw, double beats, const Notes* pattern = nullptr, double patternBeats = 16.0, juce::AudioBuffer<float>* keep = nullptr, double sr = 48000.0)
 {
     // like FL Studio: plays the pattern round and round and sends its notes into the plug-in
     const double bpm = daw != nullptr ? daw->bpm : p.getBpm(), perSample = bpm / 60.0 / sr;
-    juce::AudioBuffer<float> block (2, 512);
     float peak = 0.0f;
     int written = 0;
-    for (double done = 0.0; done < beats; done += 512 * perSample)
+    for (double done = 0.0; done < beats;)
     {
+        const bool runs = daw != nullptr && daw->playing;
+        int size = 512;
+        if (runs && splitting && pattern != nullptr) size = juce::jlimit (1, 512, (int) std::ceil ((patternBeats - daw->ppq) / perSample - 1.0e-6));
+        juce::AudioBuffer<float> block (2, size);
         juce::MidiBuffer midi;
-        if (daw != nullptr && daw->playing && pattern != nullptr)
+        if (runs && pattern != nullptr)
             for (auto& n : *pattern)
-            {
-                const double on = (n.start - daw->ppq) / perSample, off = (juce::jmin (patternBeats - 0.001, n.end()) - daw->ppq) / perSample;
-                if (on >= 0 && on < 512) midi.addEvent (juce::MidiMessage::noteOn (1, n.pitch, n.velocity), (int) on);
-                if (off >= 0 && off < 512) midi.addEvent (juce::MidiMessage::noteOff (1, n.pitch), (int) off);
-            }
+                for (double round : { 0.0, patternBeats })
+                {
+                    if (round > 0.0 && splitting) continue;                    // the next block brings it
+                    const double on = (n.start + round - daw->ppq) / perSample, off = (juce::jmin (patternBeats - 0.001, n.end()) + round - daw->ppq) / perSample;
+                    if (off >= 0 && off < size) midi.addEvent (juce::MidiMessage::noteOff (1, n.pitch), (int) off);
+                    if (on >= -1.0e-6 && on < size) midi.addEvent (juce::MidiMessage::noteOn (1, n.pitch, n.velocity), juce::jmax (0, (int) on));
+                }
         p.processBlock (block, midi);
-        peak = juce::jmax (peak, block.getMagnitude (0, 512));
-        if (keep != nullptr && written + 512 <= keep->getNumSamples())
+        peak = juce::jmax (peak, block.getMagnitude (0, size));
+        if (keep != nullptr && written + size <= keep->getNumSamples())
         {
-            for (int ch = 0; ch < 2; ++ch) keep->copyFrom (ch, written, block, ch, 0, 512);
-            written += 512;
+            for (int ch = 0; ch < 2; ++ch) keep->copyFrom (ch, written, block, ch, 0, size);
+            written += size;
         }
-        if (daw != nullptr && daw->playing)
+        if (runs)
         {
-            daw->ppq += 512 * perSample;
-            if (pattern != nullptr && daw->ppq >= patternBeats) daw->ppq -= patternBeats;
+            daw->ppq += size * perSample;
+            if (pattern != nullptr && daw->ppq >= patternBeats - 1.0e-9) daw->ppq = splitting ? 0.0 : daw->ppq - patternBeats;
         }
+        done += size * perSample;
         p.pollNow();
     }
     return peak;
@@ -88,7 +96,10 @@ static void check()
 {
     const auto notes = exampleNotes();
     // ---- recording from the piano roll ----
+    for (bool split : { true, false })
     {
+        splitting = split;
+        std::cout << (split ? "-- a new block when the pattern comes round" : "-- blocks run over the end of the pattern") << std::endl;
         P p; Daw daw;
         p.setPlayHead (&daw);
         p.prepareToPlay (48000.0, 512);
@@ -105,8 +116,52 @@ static void check()
         daw.ppq = 6.0;
         p.startListening();
         runBlocks (p, &daw, 11.0, &notes);
-        expect (p.getListening() == P::Listening::off && ! p.getMelody().isEmpty(), "started in the middle, stops at the end of the round");
-        expect (std::abs (p.getMelody().notes.front().start - std::round (p.getMelody().notes.front().start * 4.0) / 4.0) < 0.01, "and stays on the grid");
+        expect (p.getListening() == P::Listening::hearing, "started in the middle: listens to one more round");
+        runBlocks (p, &daw, 17.0, &notes);
+        expect (p.getListening() == P::Listening::off && same (p.getMelody().notes, notes, 0.01), "and has the whole melody then");
+        // rests at the beginning and at the end belong to the pattern
+        for (double armed : { 0.0, 2.0, 6.5, 13.0 })
+        {
+            Notes few;
+            for (auto n : notes) if (n.start >= 4.0 && n.start < 11.9) few.push_back (n);
+            daw.ppq = armed;
+            p.startListening();
+            runBlocks (p, &daw, 34.0, &few);
+            expect (p.getListening() == P::Listening::off && same (p.getMelody().notes, few, 0.01) && p.getMelody().bars == 4, "a pattern with empty bars stays in its place, armed at " + juce::String (armed));
+        }
+        // three quarters, and a pattern made of chords
+        {
+            Notes waltz, block;
+            for (int i = 0; i < 12; ++i) waltz.push_back ({ (double) i, i % 3 == 0 ? 0.9 : 0.45, std::array<int, 6> { 69, 72, 76, 74, 71, 67 }[(size_t) (i % 6)], 0.8f });
+            for (int i = 0; i < 4; ++i) for (int k : { 57, 60, 64, 69 }) block.push_back ({ i * 4.0, 3.5, k + std::array<int, 4> { 0, -4, 3, -2 }[(size_t) i], 0.7f });
+            daw.metre = 3;
+            daw.ppq = 0.0;
+            p.startListening();
+            runBlocks (p, &daw, 13.0, &waltz, 12.0);
+            expect (p.getMelody().beatsPerBar == 3 && p.getMelody().bars == 4 && same (p.getMelody().notes, waltz, 0.01) && p.getSong().chords.size() >= 2, "three quarters");
+            runBlocks (p, &daw, 24.0, nullptr, 12.0);
+            expect (std::abs (std::fmod (p.getPosition() - daw.ppq + 24.0, 12.0)) < 0.05 || std::abs (std::fmod (p.getPosition() - daw.ppq + 24.0, 12.0) - 12.0) < 0.05, "runs with the project in three quarters");
+            daw.metre = 4;
+            daw.ppq = 0.0;
+            p.startListening();
+            runBlocks (p, &daw, 17.0, &block);
+            expect (! p.getMelody().isEmpty() && p.getMelody().bars == 4 && p.getSong().parts[bassPart].size() > 0 && p.getSong().parts[secondPart].size() > 0, "chords instead of a melody: still gets an answer");
+        }
+        // an eight bar pattern that begins at bar 5 of the song: the parts have to run with it
+        {
+            Notes song;
+            for (auto n : notes) { n.start += 16.0; song.push_back (n); }
+            for (auto n : notes) { n.start += 32.0; n.pitch += 2; song.push_back (n); }
+            daw.ppq = 10.0;
+            p.startListening();
+            runBlocks (p, &daw, 40.0, &song, 1000.0);
+            daw.playing = false;
+            runBlocks (p, &daw, 0.2);
+            daw.playing = true;
+            daw.ppq = 16.0;
+            runBlocks (p, &daw, 3.0, nullptr, 1000.0);
+            expect (p.getMelody().bars == 8 && std::abs (p.getPosition() - 3.0) < 0.05, "in the middle of a song: runs with the melody, not with bar 1");
+        }
         // the project is stopped
         daw.ppq = 0.0;
         p.startListening();
@@ -119,6 +174,17 @@ static void check()
         runBlocks (p, &daw, 2.0);
         p.finishListening (true);
         expect (p.getIssue() == P::Issue::nothingHeard && ! p.getMelody().isEmpty(), "nothing heard: says so and keeps the old melody");
+        // a key still held from an earlier try must not keep the recording open
+        {
+            juce::AudioBuffer<float> b (2, 512);
+            juce::MidiBuffer down, up;
+            p.startListening();
+            down.addEvent (juce::MidiMessage::noteOn (1, 40, 0.8f), 0);
+            p.processBlock (b, down);
+            p.finishListening (false);
+            up.addEvent (juce::MidiMessage::noteOff (1, 40), 0);
+            p.processBlock (b, up);
+        }
         // played by hand, a little loose
         p.startListening();
         juce::Random r (3);
@@ -192,6 +258,36 @@ static void check()
         }
         expect (top < 1.0f && std::isfinite (top), "300 changes while playing, peak " + juce::String (top, 2));
     }
+    // ---- every note once, with any block and any numbers a host may give ----
+    for (double sr : { 22050.0, 44100.0, 96000.0, 192000.0 })
+        for (int style = 0; style < 4; ++style)
+        {
+            P p; Daw daw;
+            if (style < 3) p.setPlayHead (&daw);
+            daw.bpm = 137.31 + style;
+            daw.playing = true;
+            p.prepareToPlay (sr, 512);
+            p.loadExample();
+            if (style < 3) p.stop();
+            const auto& s = p.getSong();
+            const int each = (int) (s.parts[0].size() + s.parts[1].size() + s.parts[2].size()) + (style == 3 ? (int) s.melody.size() : 0);
+            juce::Random r (style + 1);
+            juce::MidiBuffer none;
+            double beat = 0.0;
+            bool finite = true;
+            const double perSample = (style < 3 ? daw.bpm : p.getBpm()) / 60.0 / sr;
+            const int rounds = 6;
+            while (beat < rounds * 16.0 - 0.01)
+            {
+                const int size = style == 0 ? 512 : juce::jmin (1 + r.nextInt (2048), juce::jmax (1, (int) ((rounds * 16.0 - 0.005 - beat) / perSample)));
+                juce::AudioBuffer<float> b (style == 2 ? 1 : 2, size);
+                daw.ppq = style == 1 ? (double) (float) beat : beat;            // some hosts round their numbers
+                p.processBlock (b, none);
+                finite = finite && std::isfinite (b.getMagnitude (0, size)) && b.getMagnitude (0, size) <= 1.0f;
+                beat += size * perSample;
+            }
+            expect (std::abs (p.getNumStarted() - each * rounds) <= (beat > rounds * 16.0 ? 6 : 1) && finite, "notes at " + juce::String (sr, 0) + " Hz, way " + juce::String (style) + ": " + juce::String (p.getNumStarted()) + " of " + juce::String (each * rounds));
+        }
     // ---- files ----
     {
         P p;

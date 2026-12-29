@@ -37,7 +37,8 @@ namespace music
         double beats() const { return bars * beatsPerBar; }
         bool isEmpty() const { return notes.empty(); }
     };
-    Melody tidy (Notes, int beatsPerBar, bool snapToGrid);       // moves it to the bar line, finds the length
+    // Moves it to the bar line and finds the length. A pattern is known already: it starts at 0 and has that many bars.
+    Melody tidy (Notes, int beatsPerBar, bool snapToGrid, int patternBars = 0);
     Notes repeated (const Melody&, double beats);
 
     struct KeyGuess { Key best, second; float confidence = 0.0f; };    // the second one has other notes; confidence: how likely the notes of the best are right, 0..1

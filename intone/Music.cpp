@@ -33,7 +33,7 @@ bool Key::has (int pitch) const
 }
 
 //==============================================================================
-Melody tidy (Notes notes, int beatsPerBar, bool snapToGrid)
+Melody tidy (Notes notes, int beatsPerBar, bool snapToGrid, int patternBars)
 {
     Melody m;
     m.beatsPerBar = juce::jlimit (2, 7, beatsPerBar);
@@ -51,11 +51,25 @@ Melody tidy (Notes notes, int beatsPerBar, bool snapToGrid)
     std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.start != b.start ? a.start < b.start : a.pitch < b.pitch; });
 
     // a hair before the bar line still belongs to that bar
-    const double shift = std::floor ((notes.front().start + 0.13) / bar) * bar;
+    const auto lengthFrom = [&] (double from)
+    {
+        double end = 0.0;
+        for (auto& n : notes) end = juce::jmax (end, n.start + 0.05 - from, n.end() - 0.26 - from);      // a tail over the bar line is not a new bar
+        for (int b : { 1, 2, 4, 8 }) if (end <= b * bar + 1.0e-6) return b;
+        return 16;
+    };
+    double shift = 0.0;
+    if (patternBars == 0)
+    {
+        shift = std::floor ((notes.front().start + 0.13) / bar) * bar;
+        // a rest at the beginning belongs to it if the loop does not get longer: then the parts fit the same pattern
+        const double four = std::floor ((notes.front().start + 0.13) / (4.0 * bar)) * 4.0 * bar;
+        if (lengthFrom (four) == juce::jmax (4, lengthFrom (shift)) && lengthFrom (shift) > 1) shift = four;
+    }
+    m.bars = juce::jmax (lengthFrom (shift), patternBars);
     for (auto& n : notes) n.start = juce::jmax (0.0, n.start - shift);
 
     const double limit = 16.0 * bar;
-    double end = 0.0;
     Notes kept;
     for (auto& n : notes)
     {
@@ -70,10 +84,6 @@ Melody tidy (Notes notes, int beatsPerBar, bool snapToGrid)
             }
         kept.push_back (n);
     }
-    for (auto& n : kept) end = juce::jmax (end, n.start + 0.05, n.end() - 0.26);     // a tail over the bar line is not a new bar
-    m.bars = 16;
-    for (int b : { 1, 2, 4, 8, 16 })
-        if (end <= b * bar + 1.0e-6) { m.bars = b; break; }
     for (auto& n : kept) n.length = juce::jmin (n.length, m.beats() - n.start);
     m.notes = std::move (kept);
     return m;
