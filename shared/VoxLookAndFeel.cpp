@@ -169,6 +169,42 @@ void VoxLookAndFeel::drawIcon (juce::Graphics& g, const juce::String& name, juce
         p.lineTo (cx - d * s * 0.12f, cy + s * 0.24f);
         g.strokePath (p, juce::PathStrokeType (s * 0.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+    else if (name == "lock" || name == "lockOpen")
+    {
+        const auto body = juce::Rectangle<float> (s * 0.62f, s * 0.46f).withCentre ({ cx, cy + s * 0.18f });
+        juce::Path arch;
+        const float w = s * 0.19f, top = cy - s * 0.18f, lift = name == "lockOpen" ? s * 0.08f : 0.0f;
+        arch.startNewSubPath (cx - w, body.getY());
+        arch.lineTo (cx - w, top - lift);
+        arch.addCentredArc (cx, top - lift, w, w, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+        if (name == "lock") arch.lineTo (cx + w, body.getY());
+        g.strokePath (arch, juce::PathStrokeType (s * 0.09f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (name == "lock") g.fillRoundedRectangle (body, s * 0.10f);
+        else g.drawRoundedRectangle (body.reduced (s * 0.045f), s * 0.08f, s * 0.09f);
+    }
+    else if (name == "shuffle" || name == "back")
+    {
+        juce::Path p;
+        const auto arrow = [&p, s] (float x, float y, float way) { p.startNewSubPath (x - way * s * 0.15f, y - s * 0.15f); p.lineTo (x, y); p.lineTo (x - way * s * 0.15f, y + s * 0.15f); };
+        if (name == "back")
+        {
+            p.startNewSubPath (cx - s * 0.36f, cy - s * 0.14f);
+            p.lineTo (cx + s * 0.12f, cy - s * 0.14f);
+            p.addCentredArc (cx + s * 0.12f, cy + s * 0.09f, s * 0.23f, s * 0.23f, 0.0f, 0.0f, juce::MathConstants<float>::pi);
+            p.lineTo (cx - s * 0.16f, cy + s * 0.32f);
+            arrow (cx - s * 0.38f, cy - s * 0.14f, -1.0f);
+        }
+        else
+            for (float d : { -1.0f, 1.0f })
+            {
+                p.startNewSubPath (cx - s * 0.42f, cy + d * s * 0.22f);
+                p.lineTo (cx - s * 0.22f, cy + d * s * 0.22f);
+                p.lineTo (cx + s * 0.12f, cy - d * s * 0.22f);
+                p.lineTo (cx + s * 0.40f, cy - d * s * 0.22f);
+                arrow (cx + s * 0.42f, cy - d * s * 0.22f, 1.0f);
+            }
+        g.strokePath (p, juce::PathStrokeType (s * 0.09f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
 }
 
 //==============================================================================

@@ -67,6 +67,7 @@ Loaded read (const juce::File& file)
         for (auto& n : v.notes) mean += (double) n.pitch / (double) v.notes.size();
         double s = juce::jmin (84.0, mean) - 14.0 * juce::jmin (3.0, polyphony (v.notes) - 1.0) - (v.notes.size() < 4 ? 25.0 : 0.0);
         if (v.name.containsIgnoreCase ("melod") || v.name.containsIgnoreCase ("lead") || v.name.containsIgnoreCase (juce::String::fromUTF8 ("мелод"))) s += 40.0;
+        if (v.name.startsWithIgnoreCase ("melod")) s += 20.0;          // not the "Second melody" of our own files
         if (s > top) { top = s; best = i; }
     }
     result.notes = std::move (voices[best].notes);
@@ -87,7 +88,7 @@ bool write (const juce::File& file, const std::vector<Track>& tracks, double bea
             s.addEvent (juce::MidiMessage::timeSignatureMetaEvent (beatsPerBar, 4), 0.0);
             s.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / juce::jmax (20.0, bpm))), 0.0);
         }
-        const int channel = juce::jmin (9, (int) i + 1);
+        const int channel = tracks[i].channel > 0 ? tracks[i].channel : juce::jmin (9, (int) i + 1);
         for (auto& n : *tracks[i].notes)
         {
             s.addEvent (juce::MidiMessage::noteOn (channel, n.pitch, juce::jlimit (0.01f, 1.0f, n.velocity)), std::round (n.start * ticks));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws what Intone offers as piano rolls: intone_sheet.py <offers dir> <out.png> <example>:<number> ..."""
+"""Draws what Insong offers as piano rolls: insong_sheet.py <offers dir> <out.png> <example>:<number> ..."""
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
 src, out, want = sys.argv[1], sys.argv[2], sys.argv[3:]

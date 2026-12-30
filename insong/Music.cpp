@@ -1,4 +1,6 @@
 #include "Music.h"
+#include "Drums.h"
+#include "Inside.h"
 #include "Styles.h"
 #include <algorithm>
 #include <cmath>
@@ -6,17 +8,19 @@
 
 namespace music
 {
+using namespace inside;
+
 //==============================================================================
-static int wrap (int v) { return ((v % 12) + 12) % 12; }
+int inside::wrap (int v) { return ((v % 12) + 12) % 12; }
 
 // the same "chance" on every computer
-static juce::uint32 mix (juce::uint32 a, juce::uint32 b)
+juce::uint32 inside::mix (juce::uint32 a, juce::uint32 b)
 {
     a ^= b + 0x9e3779b9u + (a << 6) + (a >> 2);
     a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; a ^= a >> 16;
     return a;
 }
-static float chance (juce::uint32 seed) { return (float) (mix (seed, 0x51ed270bu) & 0xffffff) / (float) 0x1000000; }
+float inside::chance (juce::uint32 seed) { return (float) (mix (seed, 0x51ed270bu) & 0xffffff) / (float) 0x1000000; }
 
 juce::String noteName (int pitch)
 {
@@ -103,7 +107,7 @@ Notes repeated (const Melody& m, double beats)
 }
 
 //==============================================================================
-static double accentAt (double start, int beatsPerBar)
+double inside::accentAt (double start, int beatsPerBar)
 {
     const double inBar = std::fmod (start + 1.0e-4, (double) beatsPerBar);
     if (inBar < 0.02) return 1.5;
@@ -171,7 +175,7 @@ KeyGuess findKey (const Melody& m)
 
 //==============================================================================
 // Degrees as they are written in Styles.h
-static Chord chordOf (const char* degree, const Key& key)
+Chord inside::chordOf (const char* degree, const Key& key)
 {
     static const int minorSteps[] = { 0, 2, 3, 5, 7, 8, 10 }, majorSteps[] = { 0, 2, 4, 5, 7, 9, 11 };
     Chord c;
@@ -208,7 +212,7 @@ juce::String Chord::name (const Key& key) const
 }
 
 // How a melody note sits on a chord: 1 = part of it, negative = it rubs
-static double noteOnChord (int pitch, const Chord& c)
+double inside::noteOnChord (int pitch, const Chord& c)
 {
     static const double onMinor[12] = { 1.0, -1.5, 0.3, 1.1, -1.5, 0.3, -0.9, 0.9, -0.8, -0.2, 0.55, -0.9 },
                         onMajor[12] = { 1.0, -1.5, 0.35, -1.2, 1.1, -0.6, -0.3, 0.9, -1.1, 0.3, -0.2, 0.45 },
@@ -253,7 +257,7 @@ double fitOf (const Notes& melody, const Chords& chords, int beatsPerBar)
 //==============================================================================
 struct Progression { std::vector<const char*> perBar; double score = 0.0, fit = 0.0; };
 
-static std::vector<const char*> words (const char* text)
+std::vector<const char*> inside::words (const char* text)
 {
     // splits "i VI III VII" into pointers that live as long as the program
     static std::vector<std::pair<const char*, std::vector<const char*>>> done;
@@ -392,11 +396,43 @@ static std::vector<Progression> findProgressions (const Notes& melody, int bars,
     return list;
 }
 
+const char* inside::knownDegree (const juce::String& name)
+{
+    static const auto all = []
+    {
+        std::vector<const char*> list;
+        const auto take = [&list] (const char* text) { for (auto* w : words (text)) list.push_back (w); };
+        for (int g = 0; g < numGenres; ++g)
+        {
+            for (auto* t : styleOf (g).minorChords) take (t);
+            for (auto* t : styleOf (g).majorChords) take (t);
+        }
+        take ("i III iv v VI VII");
+        take ("I ii iii IV V vi");
+        return list;
+    }();
+    for (auto* w : all) if (name == w) return w;
+    return nullptr;
+}
+
+// the chords a melody was written over come first, then what else fits it
+static std::vector<Progression> offersFor (const Notes& melody, int bars, int beatsPerBar, const Choice& c)
+{
+    auto list = findProgressions (melody, bars, beatsPerBar, c.key, c.genre);
+    Progression own;
+    for (int b = 0; b < bars && ! c.own.isEmpty(); ++b) if (auto* d = knownDegree (c.own[b % c.own.size()])) own.perBar.push_back (d);
+    if ((int) own.perBar.size() != bars) return list;
+    const auto equal = [&own] (const Progression& p) { for (size_t b = 0; b < own.perBar.size(); ++b) if (std::strcmp (p.perBar[b], own.perBar[b]) != 0) return false; return true; };
+    list.erase (std::remove_if (list.begin(), list.end(), equal), list.end());
+    list.insert (list.begin(), own);
+    return list;
+}
+
 int numHarmonies (const Melody& m, const Choice& c)
 {
     if (m.isEmpty()) return 0;
     const int bars = juce::jmax (4, m.bars);
-    return (int) findProgressions (repeated (m, bars * m.beatsPerBar), bars, m.beatsPerBar, c.key, c.genre).size();
+    return (int) offersFor (repeated (m, bars * m.beatsPerBar), bars, m.beatsPerBar, c).size();
 }
 
 //==============================================================================
@@ -596,7 +632,7 @@ static void playRhythm (const char* const* perBar, int bars, int beatsPerBar, co
 }
 
 // a key has to be let go before it is struck again
-static void letGo (Notes& notes)
+void inside::letGo (Notes& notes)
 {
     for (size_t i = 0; i < notes.size(); ++i)
         for (size_t k = i + 1; k < notes.size() && notes[k].start < notes[i].end() + 1.0; ++k)      // nearly in order: a spread chord is a little late
@@ -914,7 +950,7 @@ Song accompany (const Melody& m, const Choice& choice)
     song.beats = bars * m.beatsPerBar;
     song.melody = repeated (m, song.beats);
 
-    const auto list = findProgressions (song.melody, bars, m.beatsPerBar, key, choice.genre);
+    const auto list = offersFor (song.melody, bars, m.beatsPerBar, choice);
     const auto& chosen = list[(size_t) juce::jmax (0, choice.harmony) % list.size()];
     for (int b = 0; b < bars; ++b)
     {
@@ -948,9 +984,28 @@ Song accompany (const Melody& m, const Choice& choice)
     song.parts[chordPart] = makeChords (song, key, style, chordRhythm, (juce::uint32) (variant (chordPart) / (int) style.chords.size()));
     song.parts[bassPart] = makeBass (song, key, style, bassRhythm, *fill);
     song.parts[secondPart] = makeSecond (song, key, style, manner, density (secondPart), mix (77u, (juce::uint32) variant (secondPart)));
+    if (song.parts[secondPart].empty())                  // nothing of that kind fits such a melody
+        song.parts[secondPart] = makeSecond (song, key, style, manner = "answer", juce::jmax (0.4f, density (secondPart)), 5u);
     for (auto& part : song.parts) letGo (part);
-    song.manner = { chordRhythm.manner, bassRhythm.manner, manner };
+    song.manner[chordPart] = chordRhythm.manner;
+    song.manner[bassPart] = bassRhythm.manner;
+    song.manner[secondPart] = manner;
+    addDrums (song, choice);
     return song;
+}
+
+Song drumsAlone (const Choice& choice)
+{
+    Song song;
+    song.beats = (choice.bars >= 8 ? 8 : 4) * 4.0;
+    addDrums (song, choice);
+    return song;
+}
+
+int numVariants (Genre genre, Part p)
+{
+    const auto& s = styleOf ((int) genre);
+    return isDrum (p) ? numDrumVariants (genre, p) : p == chordPart ? (int) s.chords.size() : p == bassPart ? (int) s.bass.size() : (int) s.manners.size() * 3;
 }
 
 Genre guessGenre (double bpm)

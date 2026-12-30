@@ -1,7 +1,7 @@
 #pragma once
 
 // Three voices that grow out of one line. Units: -100..100
-static const char* const intoneLogo[] =
+static const char* const insongLogo[] =
 {
     "M-98 34 C-74 -26 -18 -78 66 -94 C46 -58 22 -22 -8 8 C-34 34 -64 46 -98 34 Z",
     "M-62 70 C-26 40 22 -8 96 -42 C84 -4 56 34 22 58 C-6 78 -36 84 -62 70 Z",

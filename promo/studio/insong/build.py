@@ -1,4 +1,4 @@
-# Page of the Intone video.  python build.py <midi folder> <height 1350|1920> <out.html>
+# Page of the Insong video.  python build.py <midi folder> <height 1350|1920> <out.html>
 import sys, re, glob, json
 R='/home/user/voxfx/'; midi,H,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]
 def notes(path):                                  # our own files: one track, notes only
@@ -21,7 +21,7 @@ def notes(path):                                  # our own files: one track, no
             elif p in on: r.append((on.pop(p)/960,t/960,p))
     return r
 N=[notes(glob.glob(f'{midi}/{n} *.mid')[0]) for n in ('Chords','Bass','Second melody')]
-logo=''.join(f'<path d="{d}"/>' for d in re.findall(r'"(M[^"]+)"',open(R+'intone/IntoneLogo.h').read()))
+logo=''.join(f'<path d="{d}"/>' for d in re.findall(r'"(M[^"]+)"',open(R+'insong/InsongLogo.h').read()))
 def roll(ns,c):
     lo=min(n[2] for n in ns)-1; hi=max(n[2] for n in ns)+1; h=74/(hi-lo)
     return ''.join(f'<rect x="{a/16*540:.1f}" y="{74-(p-lo)*h-3:.1f}" width="{(b-a)/16*540-2:.1f}" height="6" rx="3" fill="{c}"/>' for a,b,p in ns)
@@ -48,9 +48,9 @@ body{{width:1080px;height:{H}px;position:relative;overflow:hidden;background:#df
 #end b{{font:800 190px/1 T;letter-spacing:-.04em;margin-top:36px}} #end p{{font:500 50px/1.3 I;color:#3f4442;margin-top:26px}} #end u{{text-decoration:none;font:600 46px I;background:#202221;color:#f4f5f5;border-radius:34px;padding:24px 50px;margin-top:56px}}
 </style><div class=mist></div><div class=veil></div>
 <div id=box><div id=win><img id=a><img id=b></div></div>
-{rows}<div id=chip>Intone F#m 140.mid</div>
-{head(0,'Есть только|мелодия?')}{head(1,'Запиши её|в Intone')}{head(2,'Он подберёт|аккорды')}{head(3,'Добавит|бас')}{head(4,'И вторую|мелодию')}{head(5,'Выбери|свой жанр')}{head(6,'И тащи ноты|в FL Studio')}
-<div id=end><svg id=mk style="overflow:visible" width=300 height=300 viewBox="-108 -108 216 216" fill=#151716>{logo}</svg><b>Intone</b><p>Подберёт аккорды, бас<br>и вторую мелодию к твоей</p><u>Скоро в Aeth</u></div>
+{rows}<div id=chip>Insong F#m 140.mid</div>
+{head(0,'Есть только|мелодия?')}{head(1,'Запиши её|в Insong')}{head(2,'Он подберёт|аккорды')}{head(3,'Добавит|бас')}{head(4,'И вторую|мелодию')}{head(5,'Выбери|свой жанр')}{head(6,'И тащи ноты|в FL Studio')}
+<div id=end><svg id=mk style="overflow:visible" width=300 height=300 viewBox="-108 -108 216 216" fill=#151716>{logo}</svg><b>Insong</b><p>Подберёт аккорды, бас<br>и вторую мелодию к твоей</p><u>Скоро в Aeth</u></div>
 <svg id=cur viewBox="0 0 24 24"><path d="M5 2.5v16.2l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#141514" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>
 <script>
 const H={H},BOX={BOX},BAR=4*60/140,LEN=18*BAR; window.LEN=LEN;'''+r'''

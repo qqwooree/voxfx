@@ -1,17 +1,18 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Ideas.h"
 #include "MidiFiles.h"
 #include "Music.h"
 #include "Synth.h"
 
-// Intone listens to a melody and offers chords, a bass and a second melody for it, as MIDI.
+// Insong thinks of a melody or listens to yours, and offers chords, a bass, a second melody and drums for it, as MIDI.
 // In FL Studio it lives in the channel rack like any instrument.
-class IntoneProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
+class InsongProcessor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer
 {
 public:
-    IntoneProcessor();
-    ~IntoneProcessor() override;
+    InsongProcessor();
+    ~InsongProcessor() override;
 
     // ---- the melody (message thread) ----
     enum class Listening { off, waiting, hearing };
@@ -30,6 +31,26 @@ public:
     void clear();
     const music::Melody& getMelody() const { return melody; }
     const juce::String& getMelodyName() const { return melodyName; }
+
+    // ---- without a melody of one's own ----
+    void suggest();                                      // thinks of a melody, or of the next one
+    void suggestDrums();                                 // only a beat
+    bool isIdea() const { return idea > 0; }             // the melody comes from here
+    int getIdea() const { return idea; }
+    bool isDrumsAlone() const { return drumsOnly; }
+    bool hasSong() const { return ! song.chords.empty() || drumsOnly; }
+    int getBars() const { return drumsOnly ? choice.bars : melody.bars; }
+    void setBars (int);                                  // 4 or 8, for ideas and for drums alone
+    void openDrums();                                    // the first look at the drums switches them on
+    bool areDrumsOn() const;
+    void setDrumsOn (bool);
+
+    // ---- looking around ----
+    void shuffle (bool drums);                           // other notes or other drums, but what is kept stays
+    bool isKept (music::Part p) const { return kept[(size_t) p]; }
+    void setKept (music::Part, bool);
+    bool canUndo() const { return ! past.empty(); }
+    void undo();
 
     // ---- what goes with it ----
     const music::Song& getSong() const { return song; }
@@ -54,7 +75,7 @@ public:
     void play();
     void stop();
     bool isPlaying() const { return playing; }
-    bool isSounding() const { return playing || (followHost && hostPlaying && ! song.chords.empty()); }
+    bool isSounding() const { return playing || (followHost && hostPlaying && hasSong()); }
     double getPosition() const { return position; }       // beats in the loop
     void seek (double beat) { seekTo = beat; }
     bool melodyOn = true;                                 // heard while playing here
@@ -66,7 +87,9 @@ public:
 
     // ---- the files ----
     static juce::File getFolder();
-    juce::File writeFile (int part);                      // a music::Part, or -1 for everything that is on
+    enum { everything = -1, onlyMelody = -2, allDrums = -3 };
+    juce::File writeFile (int part);                      // a music::Part or one of these: whatever is switched on
+    bool canWrite (int part) const;
     juce::String describeFile (int part) const;
     void taken (int part);                                // it was dragged away
     bool isQuietNow() const { return quietNow; }          // the project plays the notes itself now
@@ -78,7 +101,7 @@ public:
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Intone"; }
+    const juce::String getName() const override { return "Insong"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
@@ -91,11 +114,26 @@ public:
     void setStateInformation (const void*, int) override;
 
     void pollNow() { timerCallback(); }                   // tests
+    void beginIdeasAt (juce::uint32 s) { seed = s; }      // tests: the same melodies every time
 
 private:
     void timerCallback() override;
     void rebuild();                                       // after any change of melody or choice
-    void resetVariants();
+    void resetVariants (bool drums = true);
+    void think();                                         // writes the melody of the present idea
+    void setDrumsHeard (bool);
+
+    // ---- one step back ----
+    struct Moment
+    {
+        music::Melody melody; juce::String name; double phase; music::KeyGuess guess; music::Choice choice;
+        std::array<bool, music::numParts> on, kept; bool genreChosen, drumsOnly; int idea; juce::uint32 seed;
+    };
+    std::vector<Moment> past;
+    int lastChange = 0;
+    juce::uint32 lastTime = 0;
+    void remember (int change);                           // before a change; the same slider again within a second is one change
+    static constexpr int sliding = 100;
 
     // ---- message thread ----
     music::Melody melody;
@@ -104,15 +142,17 @@ private:
     music::Choice choice;
     music::Song song;
     int harmonies = 0;
-    std::array<bool, music::numParts> on { true, true, true };
-    bool genreChosen = false, quietNow = false;
+    std::array<bool, music::numParts> on { true, true, true }, kept {};
+    bool genreChosen = false, quietNow = false, drumsOnly = false, drumsSeen = false;
+    int idea = 0;                                         // which one, 0 = the melody is the user's
+    juce::uint32 seed = 0;                                // where the ideas of this project begin: nobody else gets the same ones
     double ownBpm = 140.0;
     Issue issue = Issue::none;
 
     // ---- the loop for the audio thread: never changes once it is handed over ----
     struct Loop
     {
-        struct Event { double start, length; int pitch; float velocity; IntoneSynth::Sound sound; };
+        struct Event { double start, length; int pitch; float velocity; InsongSynth::Sound sound; };
         std::vector<Event> events;                        // by start
         double beats = 0.0;
     };
@@ -120,8 +160,8 @@ private:
     juce::SpinLock loopLock;
     double playLoop (const Loop&, double from, double beats, double samplesPerBeat, bool withMelody);      // returns where it stopped
 
-    IntoneSynth synth;
-    std::atomic<bool> playing { false }, hostPlaying { false }, silence { false }, melodyAudible { true };
+    InsongSynth synth;
+    std::atomic<bool> playing { false }, hostPlaying { false }, silence { false }, melodyAudible { true }, ownMelody { false };
     std::array<std::atomic<bool>, music::numParts> partAudible;
     std::atomic<double> position { 0.0 }, seekTo { -1.0 }, hostBpm { 0.0 }, sharedBpm { 140.0 }, phase { 0.0 };      // phase: where in the project the loop begins
     std::atomic<int> started { 0 }, blocks { 0 }, hostMetre { 4 };

@@ -1,10 +1,10 @@
-name: Intone
-# Builds Intone alone, tests it on real Windows and macOS and packs it for trying out. Started by hand; publishes nothing.
+name: Insong
+# Builds Insong alone, tests it on real Windows and macOS and packs it for trying out. Started by hand; publishes nothing.
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  intone:
+  insong:
     strategy:
       fail-fast: false
       matrix:
@@ -31,17 +31,17 @@ jobs:
         shell: bash
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DVOXFX_BUILD_TESTS=ON
-          cmake --build build --config Release --parallel 4 --target Intone_All IntoneTest IntoneWindowTest
+          cmake --build build --config Release --parallel 4 --target Insong_All InsongTest InsongWindowTest
 
       - name: Tests
         shell: bash
         timeout-minutes: 8
         env:
-          AETH_INTONE_FOLDER: ${{ runner.temp }}/intone midi
+          AETH_INSONG_FOLDER: ${{ runner.temp }}/insong midi
         run: |
           find_test() { find "build/$1_artefacts" -type f \( -name "$1" -o -name "$1.exe" \) | head -1; }
-          "$(find_test IntoneTest)" check | tail -20
-          "$(find_test IntoneWindowTest)" check pictures
+          "$(find_test InsongTest)" check | tail -20
+          "$(find_test InsongWindowTest)" check pictures
 
       - name: Does a strict host accept it?
         shell: bash
@@ -51,18 +51,18 @@ jobs:
           curl -sSfL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/$f"
           mkdir pv; (cd pv; 7z x -y ../pv.zip > /dev/null || unzip -q ../pv.zip)
           p=$(find pv -type f \( -name pluginval -o -name pluginval.exe \) | head -1); chmod +x "$p"
-          "$p" --strictness-level 8 --timeout-ms 120000 --validate "$PWD/build/Intone_artefacts/Release/VST3/Intone.vst3" > pv.txt 2>&1 || { tail -60 pv.txt; exit 1; }
+          "$p" --strictness-level 8 --timeout-ms 120000 --validate "$PWD/build/Insong_artefacts/Release/VST3/Insong.vst3" > pv.txt 2>&1 || { tail -60 pv.txt; exit 1; }
           tail -5 pv.txt
 
       - name: Pack
         shell: bash
         run: |
-          v=$(python -c "import json;print(next(p['version'] for p in json.load(open('catalog/plugins.json',encoding='utf-8'))['plugins'] if p['id']=='intone'))" || python3 -c "import json;print('0.1.0')")
-          tools/package_plugin.sh Intone "$v" build dist
+          v=$(python -c "import json;print(next(p['version'] for p in json.load(open('catalog/plugins.json',encoding='utf-8'))['plugins'] if p['id']=='insong'))" || python3 -c "import json;print('0.1.0')")
+          tools/package_plugin.sh Insong "$v" build dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Intone-${{ matrix.name }}
+          name: Insong-${{ matrix.name }}
           path: dist/*.zip
 
       - uses: actions/upload-artifact@v4

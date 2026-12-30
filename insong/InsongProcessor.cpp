@@ -1,21 +1,30 @@
-#include "IntoneProcessor.h"
-#include "IntoneEditor.h"
-#include "Styles.h"
+#include "InsongProcessor.h"
+#include "InsongEditor.h"
 
 using namespace music;
 
-IntoneProcessor::IntoneProcessor()
+static InsongSynth::Sound soundOf (int part) { return (InsongSynth::Sound) (InsongSynth::chords + part); }
+static_assert ((int) InsongSynth::perc - (int) InsongSynth::chords == (int) percPart, "sounds and parts have the same order");
+
+// chords of a minor key say nothing in a major one
+static bool knownIn (const juce::StringArray& degrees, bool minor)
+{
+    for (auto& d : degrees) if (d == (minor ? "i" : "I")) return true;
+    return ! degrees.contains (minor ? "I" : "i");
+}
+
+InsongProcessor::InsongProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
-    for (auto& p : partAudible) p = true;
+    for (int p = 0; p < numParts; ++p) partAudible[(size_t) p] = on[(size_t) p];
     openKeys.fill (-1);
     startTimerHz (30);
 }
 
-IntoneProcessor::~IntoneProcessor() { stopTimer(); }
+InsongProcessor::~InsongProcessor() { stopTimer(); }
 
 //==============================================================================
-void IntoneProcessor::startListening()
+void InsongProcessor::startListening()
 {
     stop();
     listening = Listening::off;
@@ -28,7 +37,7 @@ void IntoneProcessor::startListening()
     sendChangeMessage();
 }
 
-Notes IntoneProcessor::getHeard() const
+Notes InsongProcessor::getHeard() const
 {
     Notes notes;
     const int n = heardCount;
@@ -42,7 +51,7 @@ Notes IntoneProcessor::getHeard() const
     return notes;
 }
 
-void IntoneProcessor::finishListening (bool keep)
+void InsongProcessor::finishListening (bool keep)
 {
     if (listening == Listening::off) return;
     listening = Listening::off;
@@ -67,26 +76,30 @@ void IntoneProcessor::finishListening (bool keep)
     if (! host && ! hostPlaying) play();
 }
 
-void IntoneProcessor::setMelody (Notes notes, int beatsPerBar, bool snap, const juce::String& name, int patternBars, double projectBeat)
+void InsongProcessor::setMelody (Notes notes, int beatsPerBar, bool snap, const juce::String& name, int patternBars, double projectBeat)
 {
     const double before = notes.empty() ? 0.0 : std::min_element (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; })->start;
     auto m = tidy (std::move (notes), beatsPerBar, snap, patternBars);
     if (m.isEmpty()) { issue = Issue::noNotes; sendChangeMessage(); return; }
+    remember (0);
     listening = Listening::off;
     issue = Issue::none;
     melody = std::move (m);
+    idea = 0;
+    drumsOnly = false;
+    choice.own.clear();
     phase = projectBeat < 0.0 ? 0.0 : std::fmod (projectBeat + std::round ((before - melody.notes.front().start) / melody.beatsPerBar) * melody.beatsPerBar, 16.0 * melody.beatsPerBar);
     melodyName = name;
     guess = findKey (melody);
     choice.key = guess.best;
     if (! genreChosen) choice.genre = guessGenre (getBpm());
     listened = false;
-    resetVariants();
+    resetVariants (false);
     seekTo = 0.0;
     rebuild();
 }
 
-bool IntoneProcessor::loadFile (const juce::File& file)
+bool InsongProcessor::loadFile (const juce::File& file)
 {
     auto loaded = midifiles::read (file);
     if (loaded.notes.empty())
@@ -100,7 +113,7 @@ bool IntoneProcessor::loadFile (const juce::File& file)
     return issue == Issue::none;
 }
 
-void IntoneProcessor::loadExample()
+void InsongProcessor::loadExample()
 {
     static const int notes[][2] = { { 78, 3 }, { 73, 3 }, { 76, 2 }, { 73, 2 }, { 71, 2 }, { 69, 4 }, { 78, 3 }, { 73, 3 }, { 76, 2 }, { 80, 2 }, { 78, 2 }, { 76, 4 },
                                     { 78, 3 }, { 73, 3 }, { 76, 2 }, { 73, 2 }, { 71, 2 }, { 69, 4 }, { 71, 3 }, { 73, 3 }, { 69, 2 }, { 68, 4 }, { 66, 4 } };
@@ -116,10 +129,14 @@ void IntoneProcessor::loadExample()
     play();
 }
 
-void IntoneProcessor::clear()
+void InsongProcessor::clear()
 {
+    remember (0);
     stop();
     listening = Listening::off;
+    idea = 0;
+    drumsOnly = false;
+    choice.own.clear();
     melody = {};
     melodyName = {};
     issue = Issue::none;
@@ -129,34 +146,191 @@ void IntoneProcessor::clear()
 }
 
 //==============================================================================
-void IntoneProcessor::resetVariants()
+void InsongProcessor::remember (int change)
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    const bool same = change >= sliding && change == lastChange && now - lastTime < 1000 && ! past.empty();
+    lastChange = change;
+    lastTime = now;
+    if (same) return;
+    past.push_back ({ melody, melodyName, phase, guess, choice, on, kept, genreChosen, drumsOnly, idea, seed });
+    if (past.size() > 60) past.erase (past.begin());
+}
+
+void InsongProcessor::undo()
+{
+    if (past.empty()) return;
+    const auto m = std::move (past.back());
+    past.pop_back();
+    lastChange = 0;
+    listening = Listening::off;
+    issue = Issue::none;
+    melody = m.melody;
+    melodyName = m.name;
+    phase = m.phase;
+    guess = m.guess;
+    choice = m.choice;
+    on = m.on;
+    kept = m.kept;
+    for (int p = 0; p < numParts; ++p) partAudible[(size_t) p] = on[(size_t) p];
+    genreChosen = m.genreChosen;
+    drumsOnly = m.drumsOnly;
+    idea = m.idea;
+    seed = m.seed;
+    rebuild();
+    if (! hasSong()) stop();
+}
+
+//==============================================================================
+void InsongProcessor::think()
+{
+    static const VoxText name { "Idea", "Идея" };
+    const bool sameMode = choice.own.isEmpty() || knownIn (choice.own, choice.key.minor);
+    auto next = makeIdea (choice.key, choice.genre, choice.bars, seed + (juce::uint32) idea, kept[chordPart] && sameMode ? choice.own : juce::StringArray());
+    melody = std::move (next.melody);
+    choice.own = next.chords;
+    melodyName = juce::String (name.get()) + " " + juce::String (idea);
+    guess = findKey (melody);
+    guess.best = choice.key;                             // nobody has to guess here
+    phase = 0.0;
+    issue = Issue::none;
+    drumsOnly = false;
+}
+
+void InsongProcessor::suggest()
+{
+    remember (0);
+    listening = Listening::off;
+    const bool first = idea == 0;
+    if (first)
+    {
+        if (drumsOnly) genreChosen = true;               // the genre of the drums
+        if (seed == 0) seed = (juce::uint32) juce::Random::getSystemRandom().nextInt() | 1u;
+        if (! genreChosen) choice.genre = guessGenre (getBpm());
+        choice.key = keyFor (choice.genre, seed);
+        choice.own.clear();
+        if (! drumsSeen && ! hostPlaying) { drumsSeen = true; setDrumsHeard (true); }      // a whole beat at once, unless something plays already
+        resetVariants (false);
+        listened = false;
+        melodyOn = true;
+    }
+    // chords that were stepped away from the first ones are the ones to keep
+    if (! first && kept[chordPart])
+    {
+        juce::StringArray now;
+        for (int b = 0; b < choice.bars; ++b)
+            for (auto& c : song.chords) if (c.start <= b * 4.0 && c.start + c.length > b * 4.0) now.add (c.degree);
+        choice.own = now;
+    }
+    if (++idea > 99999) idea = 1;
+    choice.harmony = 0;
+    think();
+    seekTo = 0.0;
+    rebuild();
+    if (first && ! hostPlaying) play();
+}
+
+void InsongProcessor::suggestDrums()
+{
+    remember (0);
+    listening = Listening::off;
+    issue = Issue::none;
+    if (! genreChosen) choice.genre = guessGenre (getBpm());
+    melody = {};
+    melodyName = {};
+    idea = 0;
+    choice.own.clear();
+    drumsOnly = drumsSeen = true;
+    phase = 0.0;
+    listened = false;
+    setDrumsHeard (true);
+    resetVariants();
+    seekTo = 0.0;
+    rebuild();
+    if (! hostPlaying) play();
+}
+
+void InsongProcessor::setBars (int bars)
+{
+    bars = bars >= 8 ? 8 : 4;
+    if (bars == getBars() || ! (isIdea() || drumsOnly)) return;
+    remember (0);
+    choice.bars = bars;
+    if (isIdea()) think();
+    seekTo = 0.0;
+    rebuild();
+}
+
+void InsongProcessor::setDrumsHeard (bool b)
+{
+    for (int p = numTuned; p < numParts; ++p) { on[(size_t) p] = b; partAudible[(size_t) p] = b; }
+}
+
+bool InsongProcessor::areDrumsOn() const { return std::any_of (on.begin() + numTuned, on.end(), [] (bool b) { return b; }); }
+
+void InsongProcessor::setDrumsOn (bool b)
+{
+    remember (0);
+    drumsSeen = true;
+    setDrumsHeard (b);
+    exported = false;
+    sendChangeMessage();
+}
+
+void InsongProcessor::openDrums()
+{
+    if (std::exchange (drumsSeen, true) || areDrumsOn()) return;
+    setDrumsHeard (true);
+    sendChangeMessage();
+}
+
+void InsongProcessor::shuffle (bool drums)
+{
+    if (! hasSong()) return;
+    remember (0);
+    auto& r = juce::Random::getSystemRandom();
+    for (int p = drums ? numTuned : 0; p < (drums ? (int) numParts : numTuned); ++p)
+    {
+        if (kept[(size_t) p]) continue;
+        const int count = getNumVariants ((Part) p);
+        auto& v = choice.variant[(size_t) p];
+        v = count < 2 ? 0 : (v + 1 + r.nextInt (count - 1)) % count;      // always another one
+        if (p == chordPart && harmonies > 1) choice.harmony = (choice.harmony + 1 + r.nextInt (harmonies - 1)) % harmonies;
+    }
+    rebuild();
+}
+
+void InsongProcessor::setKept (Part p, bool b)
+{
+    if (kept[(size_t) p] == b) return;
+    remember (0);
+    kept[(size_t) p] = b;
+    sendChangeMessage();
+}
+
+//==============================================================================
+void InsongProcessor::resetVariants (bool drums)
 {
     choice.harmony = 0;
-    choice.variant = {};
+    for (int p = 0; p < (drums ? (int) numParts : numTuned); ++p) choice.variant[(size_t) p] = 0;
 }
 
-int IntoneProcessor::getNumVariants (Part p) const
-{
-    const auto& s = styleOf ((int) choice.genre);
-    return p == chordPart ? (int) s.chords.size() : p == bassPart ? (int) s.bass.size() : (int) s.manners.size() * 3;
-}
+int InsongProcessor::getNumVariants (Part p) const { return numVariants (choice.genre, p); }
 
-void IntoneProcessor::rebuild()
+void InsongProcessor::rebuild()
 {
     if (std::exchange (quietNow, false)) followHost = true;       // something new to hear
     exported = false;
     harmonies = numHarmonies (melody, choice);
-    song = accompany (melody, choice);
+    song = drumsOnly ? drumsAlone (choice) : accompany (melody, choice);
     auto next = std::make_shared<Loop>();
     next->beats = song.beats;
-    const auto add = [&next] (const Notes& notes, IntoneSynth::Sound sound)
+    const auto add = [&next] (const Notes& notes, InsongSynth::Sound sound)
     {
         for (auto& n : notes) next->events.push_back ({ n.start, n.length, n.pitch, n.velocity, sound });
     };
-    add (song.melody, IntoneSynth::melody);
-    add (song.parts[chordPart], IntoneSynth::chords);
-    add (song.parts[bassPart], IntoneSynth::bass);
-    add (song.parts[secondPart], IntoneSynth::second);
+    add (song.melody, InsongSynth::melody);
+    for (int p = 0; p < numParts; ++p) add (song.parts[(size_t) p], soundOf (p));
     std::stable_sort (next->events.begin(), next->events.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     if (next->events.empty()) next = nullptr;
     {
@@ -169,59 +343,70 @@ void IntoneProcessor::rebuild()
     sendChangeMessage();
 }
 
-void IntoneProcessor::setKey (Key k)
+void InsongProcessor::setKey (Key k)
 {
     if (k == choice.key) return;
+    remember (1);
+    const bool transpose = isIdea() && k.minor == choice.key.minor;
     choice.key = k;
-    resetVariants();
+    if (! transpose) resetVariants (false);
+    if (isIdea()) think();                               // the same idea in the new key
     rebuild();
 }
 
-void IntoneProcessor::setGenre (Genre g)
+void InsongProcessor::setGenre (Genre g)
 {
     genreChosen = true;
     if (g == choice.genre) return;
+    remember (2);
     choice.genre = g;
     resetVariants();
+    if (isIdea()) think();                               // melodies sound different there, too
     rebuild();
 }
 
 static int stepped (int now, int by, int count) { return count <= 0 ? 0 : ((now + by) % count + count) % count; }
 
-void IntoneProcessor::stepHarmony (int by)
+void InsongProcessor::stepHarmony (int by)
 {
+    remember (3);
     choice.harmony = stepped (choice.harmony, by, harmonies);
     rebuild();
 }
 
-void IntoneProcessor::stepVariant (Part p, int by)
+void InsongProcessor::stepVariant (Part p, int by)
 {
+    remember (10 + p);
     auto& v = choice.variant[(size_t) p];
     v = stepped (v, by, getNumVariants (p));
-    if (! on[(size_t) p]) setOn (p, true);
+    on[(size_t) p] = partAudible[(size_t) p] = true;
     rebuild();
 }
 
-void IntoneProcessor::setDensity (Part p, float d)
+void InsongProcessor::setDensity (Part p, float d)
 {
     d = juce::jlimit (0.0f, 1.0f, d);
     if (juce::exactlyEqual (choice.density[(size_t) p], d)) return;
+    remember (sliding + p);
     choice.density[(size_t) p] = d;
     choice.variant[(size_t) p] = p == secondPart ? choice.variant[(size_t) p] : 0;      // the slider asks for the best rhythm of that density
     rebuild();
 }
 
-void IntoneProcessor::setOn (Part p, bool b)
+void InsongProcessor::setOn (Part p, bool b)
 {
+    if (on[(size_t) p] == b) return;
+    remember (20 + p);
+    if (isDrum (p)) drumsSeen = true;
     on[(size_t) p] = b;
     partAudible[(size_t) p] = b;
     exported = false;
     sendChangeMessage();
 }
 
-double IntoneProcessor::getBpm() const { return hostBpm > 0.0 ? hostBpm.load() : ownBpm; }
+double InsongProcessor::getBpm() const { return hostBpm > 0.0 ? hostBpm.load() : ownBpm; }
 
-void IntoneProcessor::setBpm (double b)
+void InsongProcessor::setBpm (double b)
 {
     ownBpm = juce::jlimit (40.0, 240.0, b);
     sharedBpm = ownBpm;
@@ -229,24 +414,25 @@ void IntoneProcessor::setBpm (double b)
 }
 
 //==============================================================================
-void IntoneProcessor::play()
+void InsongProcessor::play()
 {
-    if (song.chords.empty()) return;
+    if (! hasSong()) return;
     listening = Listening::off;
     playing = true;
     listened = true;
     sendChangeMessage();
 }
 
-void IntoneProcessor::stop() { if (playing.exchange (false)) sendChangeMessage(); }
+void InsongProcessor::stop() { if (playing.exchange (false)) sendChangeMessage(); }
 
-void IntoneProcessor::timerCallback()
+void InsongProcessor::timerCallback()
 {
     melodyAudible = melodyOn;
+    ownMelody = isIdea();
     const bool wasPlaying = hostPlaying;
     juce::ignoreUnused (wasPlaying);
     if (heardEnough.exchange (false)) finishListening (true);
-    if (! listened && followHost && hostPlaying && ! song.chords.empty() && listening == Listening::off)
+    if (! listened && followHost && hostPlaying && hasSong() && listening == Listening::off)
     {
         listened = true;                                 // it plays along with the project already
         sendChangeMessage();
@@ -254,25 +440,27 @@ void IntoneProcessor::timerCallback()
 }
 
 //==============================================================================
-juce::File IntoneProcessor::getFolder()
+juce::File InsongProcessor::getFolder()
 {
    #if VOXFX_TESTS
-    if (const auto dir = juce::SystemStats::getEnvironmentVariable ("AETH_INTONE_FOLDER", {}); dir.isNotEmpty()) return juce::File (dir);
+    if (const auto dir = juce::SystemStats::getEnvironmentVariable ("AETH_INSONG_FOLDER", {}); dir.isNotEmpty()) return juce::File (dir);
    #endif
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Aeth MIDI");
 }
 
-juce::String IntoneProcessor::describeFile (int part) const
+static const char* const fileNames[] = { "Chords", "Bass", "Second melody", "Kick", "Snare", "Hat", "Open hat", "Percussion" };
+
+juce::String InsongProcessor::describeFile (int part) const
 {
-    static const char* const names[] = { "Chords", "Bass", "Second melody" };
-    juce::String key = choice.key.name().replace (" minor", "m").replace (" major", "");
-    return juce::String (part < 0 ? "Intone" : names[part]) + " " + key + " " + juce::String (juce::roundToInt (getBpm()));
+    const juce::String key = isDrum (part) || part == allDrums || drumsOnly ? juce::String() : choice.key.name().replace (" minor", "m").replace (" major", "") + " ";
+    return juce::String (part == onlyMelody ? "Melody" : part == allDrums ? "Drums" : part < 0 ? "Insong" : fileNames[part]) + " " + key + juce::String (juce::roundToInt (getBpm()));
 }
 
-void IntoneProcessor::taken (int part)
+void InsongProcessor::taken (int part)
 {
     exported = true;
-    if (part < 0 && followHost)                          // otherwise everything would sound twice
+    if (part == onlyMelody) melodyAudible = melodyOn = false;      // the project plays it now
+    if ((part == everything || (part == allDrums && drumsOnly)) && followHost)                          // otherwise everything would sound twice
     {
         followHost = false;
         quietNow = true;
@@ -280,13 +468,37 @@ void IntoneProcessor::taken (int part)
     sendChangeMessage();
 }
 
-juce::File IntoneProcessor::writeFile (int part)
+bool InsongProcessor::canWrite (int part) const
 {
-    if (song.chords.empty()) return {};
-    static const char* const names[] = { "Chords", "Bass", "Second melody" };
+    if (! hasSong() || listening != Listening::off) return false;
+    if (part >= 0) return ! song.parts[(size_t) part].empty();
+    if (part == onlyMelody) return isIdea();
+    if (part == allDrums) return areDrumsOn();
+    return isIdea() || std::any_of (on.begin() + (drumsOnly ? (int) numTuned : 0), on.end(), [] (bool b) { return b; });
+}
+
+juce::File InsongProcessor::writeFile (int part)
+{
+    if (! canWrite (part)) return {};
     std::vector<midifiles::Track> tracks;
-    for (int p = 0; p < numParts; ++p)
-        if (part == p || (part < 0 && on[(size_t) p])) tracks.push_back ({ names[p], &song.parts[(size_t) p] });
+    Notes drums;
+    if (part == onlyMelody || (part == everything && isIdea())) tracks.push_back ({ "Melody", &melody.notes });
+    for (int p = 0; p < numTuned; ++p)
+        if (part == p || (part == everything && on[(size_t) p] && ! drumsOnly)) tracks.push_back ({ fileNames[p], &song.parts[(size_t) p] });
+    if (isDrum (part))
+    {
+        // for a channel with one sample: at C5 (60) FL Studio plays it as it is
+        drums = song.parts[(size_t) part];
+        for (auto& n : drums) n.pitch = 60;
+        tracks.push_back ({ fileNames[part], &drums });
+    }
+    else if (part == everything || part == allDrums)
+    {
+        for (int p = numTuned; p < numParts; ++p)
+            if (on[(size_t) p]) drums.insert (drums.end(), song.parts[(size_t) p].begin(), song.parts[(size_t) p].end());
+        std::stable_sort (drums.begin(), drums.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        if (! drums.empty()) tracks.push_back ({ "Drums", &drums, 10 });
+    }
     if (tracks.empty()) return {};
     const auto file = getFolder().getChildFile (describeFile (part) + ".mid");
     if (midifiles::write (file, tracks, song.beats, getBpm(), song.beatsPerBar)) return file;
@@ -296,7 +508,7 @@ juce::File IntoneProcessor::writeFile (int part)
 }
 
 //==============================================================================
-void IntoneProcessor::prepareToPlay (double sr, int block)
+void InsongProcessor::prepareToPlay (double sr, int block)
 {
     sampleRate = sr;
     synth.prepare (sr, block);
@@ -304,13 +516,13 @@ void IntoneProcessor::prepareToPlay (double sr, int block)
     wasSounding = false;
 }
 
-bool IntoneProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+bool InsongProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     const auto o = l.getMainOutputChannelSet();
     return o == juce::AudioChannelSet::stereo() || o == juce::AudioChannelSet::mono();
 }
 
-void IntoneProcessor::hear (const juce::MidiMessage& m, double beat)
+void InsongProcessor::hear (const juce::MidiMessage& m, double beat)
 {
     const auto now = listening.load();
     if (now == Listening::off) return;
@@ -343,7 +555,7 @@ void IntoneProcessor::hear (const juce::MidiMessage& m, double beat)
     }
 }
 
-void IntoneProcessor::closeOpenKeys (double beat)
+void InsongProcessor::closeOpenKeys (double beat)
 {
     for (auto& open : openKeys)
     {
@@ -352,7 +564,7 @@ void IntoneProcessor::closeOpenKeys (double beat)
     }
 }
 
-double IntoneProcessor::playLoop (const Loop& l, double from, double beats, double samplesPerBeat, bool withMelody)
+double InsongProcessor::playLoop (const Loop& l, double from, double beats, double samplesPerBeat, bool withMelody)
 {
     // from is inside the loop; a block may go over its end
     double offset = 0.0;
@@ -363,7 +575,7 @@ double IntoneProcessor::playLoop (const Loop& l, double from, double beats, doub
         auto e = std::lower_bound (l.events.begin(), l.events.end(), from, [] (const Loop::Event& ev, double t) { return ev.start < t; });
         for (; e != l.events.end() && e->start < to; ++e)
         {
-            if (e->sound == IntoneSynth::melody && ! withMelody) continue;
+            if (e->sound == InsongSynth::melody && ! withMelody) continue;
             ++started;
             synth.noteOn (e->sound, e->pitch, e->velocity, juce::jmax (0, (int) (offset + (e->start - from) * samplesPerBeat)), juce::jmax (1, (int) (e->length * samplesPerBeat)));
         }
@@ -375,7 +587,7 @@ double IntoneProcessor::playLoop (const Loop& l, double from, double beats, doub
     return from;
 }
 
-void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void InsongProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     ++blocks;
@@ -464,16 +676,14 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         const auto m = meta.getMessage();
         const int at = juce::jlimit (0, n - 1, meta.samplePosition);
         if (! heardEnough) hear (m, (heardFromHost || (hostRuns && listening == Listening::waiting) ? ppq : clock) + at / samplesPerBeat);
-        if (m.isNoteOn()) synth.noteOn (IntoneSynth::melody, m.getNoteNumber(), m.getFloatVelocity(), at, -1);
-        else if (m.isNoteOff()) synth.noteOff (IntoneSynth::melody, m.getNoteNumber(), at);
+        if (m.isNoteOn()) synth.noteOn (InsongSynth::melody, m.getNoteNumber(), m.getFloatVelocity(), at, -1);
+        else if (m.isNoteOff()) synth.noteOff (InsongSynth::melody, m.getNoteNumber(), at);
         else if (m.isAllNotesOff() || m.isAllSoundOff()) synth.releaseAll();
     }
     clock += blockBeats;
 
     // ---- the loop ----
-    synth.setLevel (IntoneSynth::chords, partAudible[chordPart] ? 1.0f : 0.0f);
-    synth.setLevel (IntoneSynth::bass, partAudible[bassPart] ? 1.0f : 0.0f);
-    synth.setLevel (IntoneSynth::second, partAudible[secondPart] ? 1.0f : 0.0f);
+    for (int p = 0; p < numParts; ++p) synth.setLevel (soundOf (p), partAudible[(size_t) p] ? 1.0f : 0.0f);
     const bool here = playing, along = ! here && hostRuns && followHost && listening == Listening::off;
     bool sounding = false;
     if (const juce::SpinLock::ScopedTryLockType sl (loopLock); sl.isLocked() && loop != nullptr && (here || along))
@@ -497,7 +707,7 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         }
         else if (const double s = seekTo.exchange (-1.0); s >= 0.0) { from = juce::jlimit (0.0, length - 0.001, s); synth.releaseAll(); }
         if (from >= length) from = 0.0;
-        position = playLoop (*loop, from, span, samplesPerBeat, here && melodyAudible);
+        position = playLoop (*loop, from, span, samplesPerBeat, melodyAudible && (here || ownMelody));      // a melody of the user's is in the project already
     }
     else if (! here && ! along) sounding = false;
     else sounding = wasSounding;                          // the loop was just being replaced
@@ -505,6 +715,7 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     wasSounding = sounding;
 
     synth.render (buffer, 0, n);
+    buffer.applyGain (0.76f);                             // room for the kick on top of the bass
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)  // never louder than full scale, softly
     {
         auto* x = buffer.getWritePointer (ch);
@@ -514,11 +725,11 @@ void IntoneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 }
 
 //==============================================================================
-juce::AudioProcessorEditor* IntoneProcessor::createEditor() { return new IntoneEditor (*this); }
+juce::AudioProcessorEditor* InsongProcessor::createEditor() { return new InsongEditor (*this); }
 
-void IntoneProcessor::getStateInformation (juce::MemoryBlock& block)
+void InsongProcessor::getStateInformation (juce::MemoryBlock& block)
 {
-    juce::XmlElement x ("INTONE_STATE");
+    juce::XmlElement x ("INSONG_STATE");
     x.setAttribute ("version", 1);
     juce::String notes;
     for (auto& n : melody.notes)
@@ -539,7 +750,14 @@ void IntoneProcessor::getStateInformation (juce::MemoryBlock& block)
         x.setAttribute ("variant" + i, choice.variant[(size_t) p]);
         x.setAttribute ("density" + i, choice.density[(size_t) p]);
         x.setAttribute ("on" + i, on[(size_t) p]);
+        x.setAttribute ("kept" + i, kept[(size_t) p]);
     }
+    x.setAttribute ("own", choice.own.joinIntoString (" "));
+    x.setAttribute ("length", choice.bars);
+    x.setAttribute ("idea", idea);
+    x.setAttribute ("seed", juce::String (seed));
+    x.setAttribute ("drumsOnly", drumsOnly);
+    x.setAttribute ("drumsSeen", drumsSeen);
     x.setAttribute ("bpm", ownBpm);
     x.setAttribute ("melodyOn", melodyOn);
     x.setAttribute ("followHost", followHost.load());
@@ -549,12 +767,12 @@ void IntoneProcessor::getStateInformation (juce::MemoryBlock& block)
     copyXmlToBinary (x, block);
 }
 
-void IntoneProcessor::setStateInformation (const void* data, int size)
+void InsongProcessor::setStateInformation (const void* data, int size)
 {
     // a damaged project: JUCE trusts the text to be real UTF-8, so look first
     if (data == nullptr || size <= 8 || ! juce::CharPointer_UTF8::isValidString (static_cast<const char*> (data) + 8, size - 8)) return;
     const auto x = getXmlFromBinary (data, size);
-    if (x == nullptr || ! x->hasTagName ("INTONE_STATE")) return;
+    if (x == nullptr || ! x->hasTagName ("INSONG_STATE")) return;
     Notes notes;
     for (auto& line : juce::StringArray::fromTokens (x->getStringAttribute ("melody"), ";", {}))
     {
@@ -575,6 +793,15 @@ void IntoneProcessor::setStateInformation (const void* data, int size)
     choice.genre = (Genre) juce::jlimit (0, numGenres - 1, x->getIntAttribute ("genre"));
     genreChosen = x->getBoolAttribute ("genreChosen");
     choice.harmony = juce::jlimit (0, 99, x->getIntAttribute ("harmony"));
+    idea = melody.isEmpty() ? 0 : juce::jlimit (0, 99999, x->getIntAttribute ("idea"));
+    seed = (juce::uint32) x->getStringAttribute ("seed").getLargeIntValue();
+    drumsOnly = melody.isEmpty() && x->getBoolAttribute ("drumsOnly");
+    drumsSeen = x->getBoolAttribute ("drumsSeen");
+    choice.bars = x->getIntAttribute ("length", 4) >= 8 ? 8 : 4;
+    choice.own = juce::StringArray::fromTokens (x->getStringAttribute ("own"), " ", {});
+    choice.own.removeEmptyStrings();
+    if (choice.own.size() > 16) choice.own.clear();
+    past.clear();
     const Choice usual;
     for (int p = 0; p < numParts; ++p)
     {
@@ -582,7 +809,8 @@ void IntoneProcessor::setStateInformation (const void* data, int size)
         choice.variant[(size_t) p] = juce::jlimit (0, 99, x->getIntAttribute ("variant" + i));
         const auto d = (float) x->getDoubleAttribute ("density" + i, usual.density[(size_t) p]);
         choice.density[(size_t) p] = std::isfinite (d) ? juce::jlimit (0.0f, 1.0f, d) : 0.4f;
-        on[(size_t) p] = x->getBoolAttribute ("on" + i, true);
+        on[(size_t) p] = x->getBoolAttribute ("on" + i, ! isDrum (p));
+        kept[(size_t) p] = x->getBoolAttribute ("kept" + i);
         partAudible[(size_t) p] = on[(size_t) p];
     }
     ownBpm = juce::jlimit (40.0, 240.0, x->getDoubleAttribute ("bpm", 140.0));
@@ -596,4 +824,4 @@ void IntoneProcessor::setStateInformation (const void* data, int size)
     exported = x->getBoolAttribute ("exported");
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new IntoneProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new InsongProcessor(); }

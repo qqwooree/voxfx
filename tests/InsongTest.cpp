@@ -1,9 +1,13 @@
-// Tests of Intone's musical part.
-//   IntoneTest check                 rules that must hold for every melody, genre and variant
-//   IntoneTest songs <pieces> <answers>   the same rules on real melodies, see tests/intone_songs.py
-//   IntoneTest show <out dir>        what it offers, as JSON for tests/intone_sheet.py, and MIDI files
-#include "Music.h"
+// Tests of Insong's musical part.
+//   InsongTest check [1 | 2]         rules that must hold for every melody, genre and variant; 1 and 2 are halves that can run side by side
+//   InsongTest songs <pieces> <answers>   the same rules on real melodies, see tests/insong_songs.py
+//   InsongTest ideas <count> <out.txt>    melodies from nothing for tests/insong_copies.py: are they like known songs?
+//   InsongTest show <out dir>        what it offers, as JSON for tests/insong_sheet.py, and MIDI files
+#include "Drums.h"
+#include "Ideas.h"
 #include <iostream>
+#include <map>
+#include <set>
 
 using namespace music;
 static int failures = 0;
@@ -60,11 +64,45 @@ static double clashes (const Notes& a, const Notes& b)       // share of the tim
     return all > 0.0 ? bad / all : 0.0;
 }
 
+static void drumRules (const Choice& c, const Song& s, const juce::String& where, std::set<juce::String>& manners)
+{
+    const auto again = s.chords.empty() ? drumsAlone (c) : Song();
+    std::set<int> hats, opens;
+    for (int p = numTuned; p < numParts; ++p)
+    {
+        const auto& part = s.parts[(size_t) p];
+        const juce::String who = "drum " + juce::String (p) + " (" + s.manner[(size_t) p] + ")";
+        if (s.chords.empty()) check (again.parts[(size_t) p] == part, where + "the same again, " + who);
+        check (*s.manner[(size_t) p] != 0, where + who + " has a name");
+        std::map<int, double> until;
+        std::set<int> bars;
+        double before = -1.0;
+        for (auto& n : part)
+        {
+            check (n.start >= before && n.end() <= s.beats + 1.0e-6 && n.length > 0.05, where + "in order and inside the loop, " + who);
+            check (n.velocity >= 0.25f && n.velocity <= 1.0f, where + "velocity " + who);
+            const int note = n.pitch;
+            check (p == kickPart ? note == kickNote : p == snarePart ? note == snareNote || note == clapNote : p == hatPart ? note == hatNote : p == openPart ? note == openNote : note == rimNote || note == cowbellNote || note == shakerNote || note == clavesNote, where + "the right drum, " + who);
+            if (until.count (note)) check (until[note] <= n.start + 1.0e-6, where + "not struck while it is held, " + who);
+            until[note] = n.end();
+            before = n.start;
+            bars.insert ((int) (n.start / s.beatsPerBar));
+            if (p == hatPart) hats.insert ((int) std::floor (n.start * 4.0 + 0.01));
+            if (p == openPart) opens.insert ((int) std::floor (n.start * 4.0 + 0.01));
+        }
+        if (p == kickPart || p == hatPart) check ((int) bars.size() == juce::roundToInt (s.beats / s.beatsPerBar), where + "plays in every bar, " + who);
+        if (p == kickPart && ! part.empty() && std::strcmp (s.manner[kickPart], "withbass") != 0) check (part[0].start == 0.0, where + "the kick begins the loop, " + who);
+        manners.insert (juce::String (p) + " " + s.manner[(size_t) p]);
+    }
+    for (int k : opens) check (hats.count (k) == 0, where + "one hat at a time");
+}
+
 // what must hold for every song
 static void rules (const Melody& melody, const Choice& c, const Song& s, const juce::String& where, std::set<juce::String>& manners)
 {
+    drumRules (c, s, where, manners);
     const auto again = accompany (melody, c);
-    for (int p = 0; p < numParts; ++p)
+    for (int p = 0; p < numTuned; ++p)
     {
         const auto& part = s.parts[(size_t) p];
         check (again.parts[(size_t) p] == part, where + "the same again, part " + juce::String (p));
@@ -85,7 +123,7 @@ static void rules (const Melody& melody, const Choice& c, const Song& s, const j
     }
 }
 
-// real melodies, see tests/intone_songs.py
+// real melodies, see tests/insong_songs.py
 static void songs (const juce::File& pieces, const juce::File& answers)
 {
     juce::StringArray lines, out;
@@ -112,7 +150,7 @@ static void songs (const juce::File& pieces, const juce::File& answers)
             Choice c;
             c.key = k.best;
             c.genre = (Genre) ((index + v * 3) % numGenres);
-            if (v > 0) { c.harmony = 1 + index % 7; c.variant = { index % 7, index % 5, index % 9 }; c.density = { (float) (index % 5) / 4.0f, (float) (index % 3) / 2.0f, (float) (index % 4) / 3.0f }; }
+            if (v > 0) { c.harmony = 1 + index % 7; c.variant = { index % 7, index % 5, index % 9, index % 4, index % 5, index % 11, index % 3, index % 6 }; for (int p = 0; p < numParts; ++p) c.density[(size_t) p] = (float) ((index + p) % 5) / 4.0f; }
             const auto t0 = juce::Time::getMillisecondCounterHiRes();
             const auto s = accompany (melody, c);
             const double took = juce::Time::getMillisecondCounterHiRes() - t0;
@@ -170,8 +208,8 @@ static void checkAll()
             for (int v = 0; v < 24; ++v)
             {
                 c.harmony = v % harmonies;
-                c.variant = { v, v / 2, v };
-                c.density = { (float) (v % 5) / 4.0f, (float) (v % 3) / 2.0f, (float) (v % 4) / 3.0f };
+                c.variant = { v, v / 2, v, v, v / 2, v, v / 3, v };
+                c.density = { (float) (v % 5) / 4.0f, (float) (v % 3) / 2.0f, (float) (v % 4) / 3.0f, (float) (v % 5) / 4.0f, (float) (v % 4) / 3.0f, (float) (v % 3) / 2.0f, (float) (v % 5) / 4.0f, (float) (v % 4) / 3.0f };
                 const auto s = accompany (melody, c);
                 ++songs;
                 const juce::String where = "~" + juce::String (e.name) + " genre " + juce::String (genre) + " variant " + juce::String (v) + ": ";
@@ -215,6 +253,149 @@ static void checkAll()
     check (far.bars == 8 && far.notes[0].start == 0.0, "but never make the loop longer");
 }
 
+//==============================================================================
+static juce::String written (const Notes& notes) { juce::String t; for (auto& n : notes) t << juce::String (n.start, 2) << " " << juce::String (n.length, 2) << " " << n.pitch << ";"; return t; }
+
+static void checkIdeas()
+{
+    std::set<juce::String> manners;
+    double ms = 0.0, slowest = 0.0;
+    for (int g = 0; g < numGenres; ++g)
+    {
+        std::set<juce::String> all;
+        double fit = 0.0, perBar = 0.0, steps = 0.0, right = 0.0, again = 0.0;
+        int low = 127, high = 0, wide = 0, minor = 0, moves = 0;
+        constexpr int count = 300;
+        for (int i = 0; i < count; ++i)
+        {
+            const auto seed = (juce::uint32) (i * 7919 + g);
+            const auto key = keyFor ((Genre) g, seed);
+            minor += key.minor;
+            const juce::String where = "~idea " + juce::String (i) + " genre " + juce::String (g) + ": ";
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto idea = makeIdea (key, (Genre) g, 4, seed);
+            const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+            ms += took;
+            slowest = juce::jmax (slowest, took);
+            const auto& notes = idea.melody.notes;
+            all.insert (written (notes));
+            check (notes.size() >= 6 && idea.melody.bars == 4 && idea.chords.size() == 4, where + "whole, " + juce::String (notes.size()) + " notes");
+            check (makeIdea (key, (Genre) g, 4, seed).melody.notes == notes, where + "the same again");
+            double end = 0.0;
+            for (size_t k = 0; k < notes.size(); ++k)
+            {
+                auto& n = notes[k];
+                check (n.start >= end - 1.0e-6 && n.end() <= 16.0 && n.length >= 0.2, where + "one note after the other");
+                check (n.velocity > 0.3f && n.velocity <= 1.0f, where + "velocity");
+                end = n.end();
+                low = juce::jmin (low, n.pitch);
+                high = juce::jmax (high, n.pitch);
+                if (k == 0) continue;
+                const int by = std::abs (n.pitch - notes[k - 1].pitch);
+                ++moves;
+                steps += by <= 2;
+                wide += by > 12;
+            }
+            perBar += (double) notes.size() / 4.0;
+            // the first two bars come back in some way: a melody is remembered by that
+            const auto rhythm = [&notes] (int bar) { juce::String r; for (auto& n : notes) if (n.start >= bar * 4.0 && n.start < bar * 4.0 + 2.0) r << juce::String (n.start - bar * 4.0, 2) << " "; return r; };
+            again += rhythm (0) == rhythm (2) || rhythm (0) == rhythm (1);
+            // its own chords come first, and they carry it
+            Choice c;
+            c.key = key;
+            c.genre = (Genre) g;
+            c.own = idea.chords;
+            const auto s = accompany (idea.melody, c);
+            juce::StringArray first;
+            for (int b = 0; b < 4; ++b) for (auto& ch : s.chords) if (ch.start <= b * 4.0 && ch.start + ch.length > b * 4.0) first.add (ch.degree);
+            check (first == idea.chords, where + "its own chords first: " + first.joinIntoString (" ") + " / " + idea.chords.joinIntoString (" "));
+            const double f = fitOf (s.melody, s.chords, 4);
+            fit += f;
+            check (f > 0.15, where + "its chords carry it " + juce::String (f, 2));
+            check (numHarmonies (idea.melody, c) >= 3, where + "has other chords as well");
+            for (int v = 0; v < 6; ++v)
+            {
+                c.harmony = v;
+                c.variant.fill (v);
+                c.density.fill ((float) (v % 5) / 4.0f);
+                rules (idea.melody, c, accompany (idea.melody, c), where + "variant " + juce::String (v) + ": ", manners);
+            }
+            const auto guess = findKey (idea.melody);
+            right += guess.best == key || (guess.best.minor != key.minor && (guess.best.tonic - key.tonic + 12) % 12 == (key.minor ? 3 : 9));
+            // another key only moves it
+            const Key other { (key.tonic + 1 + i % 11) % 12, key.minor };
+            const auto moved = makeIdea (other, (Genre) g, 4, seed);
+            bool parallel = moved.melody.notes.size() == notes.size() && moved.chords == idea.chords;
+            for (size_t k = 1; parallel && k < notes.size(); ++k) parallel = moved.melody.notes[k].pitch - notes[k].pitch == moved.melody.notes[0].pitch - notes[0].pitch && moved.melody.notes[k].start == notes[k].start;
+            check (parallel, where + "transposed to " + other.name());
+            // eight bars begin like the four
+            const auto eight = makeIdea (key, (Genre) g, 8, seed);
+            bool begins = eight.melody.bars == 8 && eight.chords.size() == 8 && eight.melody.notes.size() == 2 * notes.size(), differs = false;
+            for (size_t k = 0; begins && k < notes.size(); ++k) { begins = eight.melody.notes[k] == notes[k]; differs = differs || eight.melody.notes[k + notes.size()].pitch != notes[k].pitch; }
+            check (begins && differs, where + "eight bars go on from the four");
+            c = {};
+            c.key = key; c.genre = (Genre) g; c.own = eight.chords;
+            rules (eight.melody, c, accompany (eight.melody, c), where + "eight bars: ", manners);
+            // over chords that were kept
+            const juce::StringArray kept = juce::StringArray::fromTokens (key.minor ? "i VI iv V" : "I V vi IV", " ", {});
+            const auto on = makeIdea (key, (Genre) g, 4, seed, kept);
+            c = {};
+            c.key = key; c.genre = (Genre) g; c.own = on.chords;
+            const auto over = accompany (on.melody, c);
+            check (on.chords == kept && fitOf (over.melody, over.chords, 4) > 0.15, where + "over given chords");
+        }
+        std::cout << "      genre " << g << ": carried by its chords " << juce::String (fit / count, 2) << ", " << juce::String (perBar / count, 1) << " notes a bar, steps " << juce::roundToInt (100.0 * steps / moves) << " %, key heard "
+                  << juce::roundToInt (100.0 * right / count) << " %, comes back " << juce::roundToInt (100.0 * again / count) << " %, minor " << juce::roundToInt (100.0 * minor / count) << " %, " << noteName (low) << low / 12 << " to " << noteName (high) << high / 12 << std::endl;
+        check ((int) all.size() == count, "genre " + juce::String (g) + ": " + juce::String ((int) all.size()) + " different melodies of " + juce::String (count));
+        check (fit / count > 0.55 && right / count > 0.7 && again / count > 0.7 && wide < count / 20, "genre " + juce::String (g) + ": in the key, carried by the chords, with something that comes back");
+    }
+    std::cout << "      " << juce::String (ms / (300.0 * numGenres), 2) << " ms an idea, slowest " << juce::String (slowest, 1) << std::endl;
+
+    // ---- drums alone ----
+    int beats = 0;
+    for (int g = 0; g < numGenres; ++g)
+        for (int v = 0; v < 60; ++v)
+        {
+            Choice c;
+            c.genre = (Genre) g;
+            c.bars = v % 2 == 0 ? 4 : 8;
+            for (int p = 0; p < numParts; ++p) { c.variant[(size_t) p] = v / (1 + p % 3); c.density[(size_t) p] = (float) ((v + p) % 6) / 5.0f; }
+            const auto s = drumsAlone (c);
+            check (s.beats == c.bars * 4.0 && s.chords.empty(), "~only drums");
+            drumRules (c, s, "~beat " + juce::String (v) + " genre " + juce::String (g) + ": ", manners);
+            ++beats;
+        }
+    // more is more: a busier slider never plays less
+    for (int g = 0; g < numGenres; ++g)
+        for (int p = numTuned; p < numParts; ++p)
+        {
+            Choice c;
+            c.genre = (Genre) g;
+            std::array<size_t, 2> count {};
+            for (int i = 0; i < 2; ++i) { c.density.fill ((float) i); count[(size_t) i] = drumsAlone (c).parts[(size_t) p].size(); }
+            check (count[1] > count[0] || (g == (int) Genre::house && p == kickPart), "~busier plays more: genre " + juce::String (g) + " drum " + juce::String (p) + " " + juce::String (count[0]) + " " + juce::String (count[1]));
+            std::set<juce::String> all;
+            c.density.fill (0.5f);
+            const int n = numVariants ((Genre) g, (Part) p);
+            for (int v = 0; v < n; ++v) { c.variant.fill (v); const auto beat = drumsAlone (c); juce::String t; for (auto& x : beat.parts[(size_t) p]) t << juce::String (x.start, 2) << (x.velocity > 0.55f ? "x" : "o"); all.insert (t); }
+            check ((int) all.size() >= n - 1, "~variants differ: genre " + juce::String (g) + " drum " + juce::String (p) + " " + juce::String ((int) all.size()) + " of " + juce::String (n));
+        }
+    std::cout << "      " << beats << " beats, manners: " << manners.size() << std::endl;
+    check (true, "ideas and drums keep all the rules");
+}
+
+static void ideas (int count, const juce::File& out)
+{
+    juce::String t;
+    for (int i = 0; i < count; ++i)
+    {
+        const auto g = (Genre) (i % numGenres);
+        const auto key = keyFor (g, (juce::uint32) i * 104729u + 5u);
+        t << i << "|" << key.name() << "|" << written (makeIdea (key, g, 4, (juce::uint32) i * 104729u + 5u).melody.notes) << "\n";
+    }
+    out.replaceWithText (t, false, false, "\n");
+}
+
 static void show (const juce::File& dir)
 {
     dir.createDirectory();
@@ -228,7 +409,7 @@ static void show (const juce::File& dir)
             c.key = e.key;
             c.genre = e.genre;
             c.harmony = v;
-            c.variant = { v, v, v };
+            c.variant.fill (v);
             const auto s = accompany (melody, c);
             auto* o = new juce::DynamicObject();
             juce::StringArray names;
@@ -259,7 +440,8 @@ int main (int argc, char** argv)
     const juce::StringArray args (argv + 1, argc - 1);
     if (args[0] == "show") show (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
     else if (args[0] == "songs") songs (juce::File (args[1]), juce::File (args[2]));
-    else checkAll();
+    else if (args[0] == "ideas") ideas (args[1].getIntValue(), juce::File (args[2]));
+    else { if (args[1] != "2") checkAll(); if (args[1] != "1") checkIdeas(); }
     if (failures > 0) std::cout << failures << " FAILED" << std::endl;
     return failures > 0 ? 1 : 0;
 }

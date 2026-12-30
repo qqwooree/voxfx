@@ -283,7 +283,7 @@ int main (int argc, char** argv)
         setParam (p, "phoneOn", 1);
         setParam (p, "verbOn", 1);
         p.renderNow();
-        check (p.getResultPreRoll() > 0, "backverb adds pre-roll");
+        check (p.getResultPreRoll() > 0, "the reverse reverb adds pre-roll");
         const float pk = VoxDSP::peak (p.getResult());
         check (pk > 0.05f && pk <= 0.99f, "level sane: peak " + juce::String (pk, 3));
         check (p.exportResult (out.getChildFile ("retake_all_fx.wav")).existsAsFile(), "export with all effects");

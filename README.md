@@ -6,7 +6,7 @@
 
 | Плагин | Что делает |
 |---|---|
-| **Retake** | Вокальный статтер: повторяет начало выбранного слова N раз в темп («I-I-I-I'm»), потом всё слово. Fade In, Pan, Level, эффекты Chorus / Phone / Backverb, пресеты. |
+| **Retake** | Вокальный статтер: повторяет начало выбранного слова N раз в темп («I-I-I-I'm»), потом всё слово. Fade In, Pan, Level, эффекты Chorus / Phone / Reverse Reverb, пресеты. |
 | **Inhale** | Reverse reverb райзер: перевёрнутый реверб нарастает и заканчивается ровно на начале слова. Length в долях/тактах, Size, Tone, Width, Tremolo, Low Cut, пресеты. |
 | **Intake** | Бит по ссылке на YouTube (или файл): скачивает, находит тональность, детюн в центах, темп и первый удар, подсказывает, что выставить в автотюне, убирает детюн и отдаёт клип в плейлист. |
 
@@ -73,3 +73,5 @@ cmake --build build --config Release --target Retake_All Inhale_All Intake_All A
 CI (`.github/workflows/build.yml`) на каждый push собирает всё на macOS и Windows, упаковывает каждый
 плагин отдельно, собирает установщики Aeth и прогоняет настоящую установку из локального подписанного
 каталога. Публикация — см. [PUBLISHING.md](PUBLISHING.md).
+
+Что здесь сделано другими и под какими лицензиями: [site/THIRD-PARTY-NOTICES.md](site/THIRD-PARTY-NOTICES.md).

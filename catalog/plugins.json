@@ -112,17 +112,17 @@
       ]
     },
     {
-      "id": "intone",
-      "name": "Intone",
+      "id": "insong",
+      "name": "Insong",
       "version": "0.1.0",
       "hold": true,
       "category": "Melody",
       "category_ru": "Мелодии и MIDI",
       "released": "2026-12-29",
-      "tagline": "Chords, bass and a second melody for yours.",
-      "tagline_ru": "Аккорды, бас и вторая мелодия к твоей.",
-      "description": "Record a melody from the piano roll or drop a MIDI file. Intone finds the key and offers chords, a bass and a second melody in eight genres. Go through the variants, listen together with your project and drag the parts back as MIDI.",
-      "description_ru": "Запиши мелодию из пиано-ролла или брось MIDI-файл. Intone найдёт тональность и предложит аккорды, бас и вторую мелодию в восьми жанрах. Листай варианты, слушай вместе с проектом и перетаскивай партии обратно как MIDI.",
+      "tagline": "Melodies, chords, bass and drums.",
+      "tagline_ru": "Мелодии, аккорды, бас и барабаны.",
+      "description": "No idea yet? Insong suggests a melody with chords, a bass and drums in eight genres. If you have a melody, record it from the piano roll or drop a MIDI file, and Insong finds the rest for it. Go through the variants, lock what you like and drag every part into your project as MIDI.",
+      "description_ru": "Нет идеи? Insong подскажет мелодию с аккордами, басом и барабанами в восьми жанрах. Если мелодия уже есть, запиши её из пиано-ролла или брось MIDI-файл, и Insong подберёт к ней остальное. Листай варианты, закрепляй то, что нравится, и перетаскивай партии в проект как MIDI.",
       "changelog": "First version.",
       "changelog_ru": "Первая версия.",
       "formats": [

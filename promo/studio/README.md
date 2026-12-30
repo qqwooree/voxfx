@@ -35,8 +35,8 @@
 `build.py` пишет страницы `update.html` и `stats.html`, `film.js <имя> <номер> <сколько всего>` снимает их в 60 кадров.
 Рядом нужны шрифты и `mist_a.jpg` с сайта, `intake.png` и `retake.png` (вырезки окон). Собирать в mp4 без звука: тогда Telegram крутит ролик как гифку.
 
-## Ролик про Intone (`intone`)
+## Ролик про Insong (`insong`)
 
-1. `IntoneWindowTest film <папка>/w <k> 4` (k от 0 до 3, `AETH_IN_FL=1`) снимает настоящее окно по кадрам и пишет MIDI-партии в `AETH_INTONE_FOLDER`.
-2. `IntoneWindowTest render example <жанр> <папка> <партия>` для жанров 0, 1, 4 и партий 0–3, потом `intone/mix.py`: звук плагина и барабаны к нему.
-3. `intone/build.py <папка с MIDI> <1350|1920> <страница>`, рядом шрифты и `mist_a.jpg`, потом `intone/render.sh <страница> <звук> <mp4>`.
+1. `InsongWindowTest film <папка>/w <k> 4` (k от 0 до 3, `AETH_IN_FL=1`) снимает настоящее окно по кадрам и пишет MIDI-партии в `AETH_INSONG_FOLDER`.
+2. `InsongWindowTest render example <жанр> <папка> <партия>` для жанров 0, 1, 4 и партий 0–3, потом `insong/mix.py`: звук плагина и барабаны к нему.
+3. `insong/build.py <папка с MIDI> <1350|1920> <страница>`, рядом шрифты и `mist_a.jpg`, потом `insong/render.sh <страница> <звук> <mp4>`.

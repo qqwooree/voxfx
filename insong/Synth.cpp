@@ -8,7 +8,7 @@ static float saw (double phase, double step)            // band-limited (polyBLE
     return v;
 }
 
-void IntoneSynth::prepare (double sampleRate, int blockSize)
+void InsongSynth::prepare (double sampleRate, int blockSize)
 {
     rate = sampleRate;
     send.setSize (2, juce::jmax (64, blockSize));
@@ -18,11 +18,11 @@ void IntoneSynth::prepare (double sampleRate, int blockSize)
     for (auto& v : voices) v = {};
 }
 
-void IntoneSynth::noteOn (Sound s, int pitch, float velocity, int offset, int gate)
+void InsongSynth::noteOn (Sound s, int pitch, float velocity, int offset, int gate)
 {
-    if (s == bass)                                      // an 808 is alone: the last one makes room
+    if (s == bass || s == hat || s == open)             // an 808 is alone: the last one makes room; a closed hat shuts the open one
         for (auto& v : voices)
-            if (v.on && v.sound == bass && v.fadeOut < 0) v.fadeOut = juce::jmax (0, offset);
+            if (v.on && v.sound == (s == bass ? bass : open) && v.fadeOut < 0) v.fadeOut = juce::jmax (0, offset);
     Voice* free = nullptr;
     for (auto& v : voices)
         if (! v.on) { free = &v; break; }
@@ -46,15 +46,16 @@ void IntoneSynth::noteOn (Sound s, int pitch, float velocity, int offset, int ga
     v.phase[2] = (double) ((counter * 61) % 100) / 100.0;
     v.env = 1.0f;
     v.tone = 1.0f;
+    v.noise = 0x9e3779b9u * (juce::uint32) (counter | 1);
 }
 
-void IntoneSynth::noteOff (Sound s, int pitch, int offset)
+void InsongSynth::noteOff (Sound s, int pitch, int offset)
 {
     for (auto& v : voices)
         if (v.on && v.held && v.sound == s && v.pitch == pitch) { v.held = false; v.gate = juce::jmax (0, offset - v.wait); }
 }
 
-void IntoneSynth::releaseAll()
+void InsongSynth::releaseAll()
 {
     for (auto& v : voices)
     {
@@ -64,7 +65,7 @@ void IntoneSynth::releaseAll()
     }
 }
 
-void IntoneSynth::renderVoice (Voice& v, float* l, float* r, float* sendL, float* sendR, int count)
+void InsongSynth::renderVoice (Voice& v, float* l, float* r, float* sendL, float* sendR, int count)
 {
     int i = 0;
     if (v.wait > 0)
@@ -73,10 +74,11 @@ void IntoneSynth::renderVoice (Voice& v, float* l, float* r, float* sendL, float
         v.wait -= i;
         if (v.fadeOut >= 0) v.fadeOut = juce::jmax (0, v.fadeOut - i);
     }
+    if (v.sound >= kick) { renderDrum (v, l, r, sendL, sendR, i, count); return; }
     const float sr = (float) rate;
     const auto perSecond = [sr] (float seconds) { return std::exp (-1.0f / (seconds * sr)); };
     struct Shape { float attack, decay, sustain, release, tone, level, room; };
-    static const Shape shapes[numSounds] = { { 0.002f, 0.55f, 0.28f, 0.22f, 0.16f, 0.24f, 0.30f },
+    static const Shape shapes[kick] = { { 0.002f, 0.55f, 0.28f, 0.22f, 0.16f, 0.24f, 0.30f },
                                              { 0.012f, 1.60f, 0.62f, 0.30f, 0.45f, 0.105f, 0.26f },
                                              { 0.002f, 1.30f, 0.45f, 0.05f, 0.028f, 0.50f, 0.0f },
                                              { 0.018f, 1.10f, 0.55f, 0.28f, 0.30f, 0.17f, 0.42f } };
@@ -143,7 +145,81 @@ void IntoneSynth::renderVoice (Voice& v, float* l, float* r, float* sendL, float
     }
 }
 
-void IntoneSynth::render (juce::AudioBuffer<float>& out, int start, int count)
+// Short sounds that ring out by themselves
+void InsongSynth::renderDrum (Voice& v, float* l, float* r, float* sendL, float* sendR, int i, int count)
+{
+    const float sr = (float) rate;
+    const auto perSecond = [sr] (float seconds) { return std::exp (-1.0f / (seconds * sr)); };
+    const auto pole = [sr] (float hz) { return 1.0f - std::exp (-6.2832f * juce::jmin (hz, sr * 0.45f) / sr); };
+    constexpr float turn = juce::MathConstants<float>::twoPi;
+    enum Kind { bassDrum, snareDrum, clap, closedHat, openHat, rim, bell, shaker, claves } kind =
+        v.sound == kick ? bassDrum : v.sound == snare ? (v.pitch == 39 ? clap : snareDrum) : v.sound == hat ? closedHat : v.sound == open ? openHat
+        : v.pitch == 56 ? bell : v.pitch == 70 ? shaker : v.pitch == 75 ? claves : rim;
+    struct Shape { float decay, tone, level, room; };
+    static const Shape shapes[] = { { 0.17f, 0.022f, 0.62f, 0.0f }, { 0.095f, 0.045f, 0.36f, 0.16f }, { 0.085f, 0.0f, 0.52f, 0.22f }, { 0.026f, 0.0f, 0.60f, 0.04f }, { 0.16f, 0.0f, 0.46f, 0.10f },
+                                    { 0.022f, 0.006f, 0.30f, 0.20f }, { 0.12f, 0.02f, 0.16f, 0.18f }, { 0.040f, 0.0f, 0.62f, 0.06f }, { 0.030f, 0.0f, 0.24f, 0.22f } };
+    const auto& s = shapes[kind];
+    const float fall = perSecond (s.decay), toneFall = s.tone > 0.0f ? perSecond (s.tone) : 0.0f, cut = 1.0f / (0.004f * sr), stop = perSecond (0.02f);
+    const float gain = s.level * v.velocity * (0.55f + 0.45f * v.velocity), pan = kind == closedHat ? 0.10f : kind == openHat ? 0.14f : kind >= rim ? -0.24f : 0.0f;
+    const float high = pole (kind == closedHat || kind == openHat ? 7200.0f : kind == shaker ? 5200.0f : kind == clap ? 900.0f : 1500.0f), low = pole (kind == clap ? 3200.0f : 9000.0f);
+    const auto advance = [&v] (int which, double hz, double rateNow) { auto& p = v.phase[which]; p += hz / rateNow; p -= std::floor (p); return (float) p; };
+    if (v.age == 0) v.phase[0] = v.phase[1] = v.phase[2] = 0.0;
+    for (; i < count; ++i)
+    {
+        const float seconds = (float) v.age++ / sr;
+        if (v.released) v.env *= stop;
+        else if (! v.held && v.gate == 0) v.released = true;      // everything was stopped
+        v.env *= fall;
+        v.tone *= toneFall;
+        if (v.fadeOut >= 0 && --v.fadeOut < 0) { v.fadeOut = 0; v.amp += cut; if (v.amp >= 1.0f) { v.on = false; return; } }
+        v.noise ^= v.noise << 13; v.noise ^= v.noise >> 17; v.noise ^= v.noise << 5;
+        const float white = (float) (juce::int32) v.noise / 2147483648.0f;
+        // what is left after two low cuts, then a softer top
+        v.low[0] += high * (white - v.low[0]);
+        const float once = white - v.low[0];
+        v.low[1] += high * (once - v.low[1]);
+        v.low[2] += low * (once - v.low[1] - v.low[2]);
+        const float hiss = v.low[2];
+        float x = 0.0f;
+        switch (kind)
+        {
+            case bassDrum:  x = std::tanh (std::sin (advance (0, 47.0 + 190.0 * v.tone, rate) * turn) * 1.7f) * 0.95f * v.env + 0.25f * hiss * v.tone; break;
+            case snareDrum: x = 0.65f * std::sin (advance (0, 178.0 + 60.0 * v.tone, rate) * turn) * std::exp (-seconds / 0.055f) + 1.9f * hiss * v.env; break;
+            case clap:
+            {
+                // four hands, not quite together
+                const float hand = std::fmod (seconds, 0.0105f), many = seconds < 0.0315f ? std::exp (-hand / 0.0035f) : std::exp (-(seconds - 0.0315f) / s.decay);
+                x = 1.7f * hiss * many;
+                break;
+            }
+            case closedHat:
+            case openHat:
+            {
+                float metal = 0.0f;
+                static const double partials[] = { 5170.0, 7430.0 };
+                for (int k = 0; k < 2; ++k) metal += advance (k, partials[k], rate) < 0.5f ? 0.5f : -0.5f;
+                x = (1.5f * hiss + 0.07f * metal * juce::jmin (1.0f, seconds * 4000.0f)) * v.env;
+                break;
+            }
+            case rim:       x = (std::sin (advance (0, 1720.0, rate) * turn) * 0.7f + std::sin (advance (1, 505.0, rate) * turn) * 0.8f) * v.env + 0.5f * hiss * v.tone; break;
+            case bell:
+            {
+                const float a = std::sin (advance (0, 562.0, rate) * turn), b = std::sin (advance (1, 845.0, rate) * turn);
+                x = (std::tanh (a * 2.2f) + std::tanh (b * 2.2f)) * 0.6f * v.env * (0.7f + 0.6f * v.tone);
+                break;
+            }
+            case shaker:    x = 1.5f * hiss * juce::jmin (1.0f, seconds / 0.012f) * v.env; break;
+            case claves:    x = std::sin (advance (0, 2480.0, rate) * turn) * v.env; break;
+        }
+        x *= gain * (v.released ? v.env : 1.0f) * (v.fadeOut >= 0 ? 1.0f - v.amp : 1.0f);
+        const float left = x * (1.0f - pan), right = x * (1.0f + pan);
+        l[i] += left; r[i] += right;
+        sendL[i] += left * s.room; sendR[i] += right * s.room;
+        if (v.env < 1.0e-4f || seconds > 1.5f) { v.on = false; return; }
+    }
+}
+
+void InsongSynth::render (juce::AudioBuffer<float>& out, int start, int count)
 {
     while (count > 0)
     {

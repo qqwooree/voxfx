@@ -214,16 +214,18 @@ target_include_directories(Invite PRIVATE invite)
 unset(AETH_NEEDS_WEB)
 unset(AETH_EXTRA_LIBS)
 
-# Intone: finds chords, a bass and a second melody for a melody
-set(INTONE_SOURCES
-    intone/Music.cpp
-    intone/MidiFiles.cpp
-    intone/Synth.cpp
-    intone/IntoneProcessor.cpp
-    intone/IntoneEditor.cpp)
+# Insong: melodies from nothing, chords, a bass, a second melody and drums
+set(INSONG_SOURCES
+    insong/Music.cpp
+    insong/Ideas.cpp
+    insong/Drums.cpp
+    insong/MidiFiles.cpp
+    insong/Synth.cpp
+    insong/InsongProcessor.cpp
+    insong/InsongEditor.cpp)
 set(AETH_IS_INSTRUMENT ON)
-voxfx_add_plugin(Intone "Intone" Intn ${INTONE_SOURCES})
-target_include_directories(Intone PRIVATE intone)
+voxfx_add_plugin(Insong "Insong" Insg ${INSONG_SOURCES})
+target_include_directories(Insong PRIVATE insong)
 unset(AETH_IS_INSTRUMENT)
 
 # --- Aeth: launcher that installs / updates the plug-ins from the signed online catalog ---
@@ -349,22 +351,22 @@ if(VOXFX_BUILD_TESTS)
     target_link_libraries(IntakeTest PRIVATE ${INTAKE_LIBS} VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 
-    # the musical part of Intone
-    juce_add_console_app(IntoneTest PRODUCT_NAME "IntoneTest")
-    target_sources(IntoneTest PRIVATE tests/IntoneTest.cpp intone/Music.cpp)
-    target_include_directories(IntoneTest PRIVATE intone)
-    target_compile_definitions(IntoneTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    target_link_libraries(IntoneTest PRIVATE juce::juce_audio_basics PUBLIC juce::juce_recommended_config_flags)
+    # the musical part of Insong
+    juce_add_console_app(InsongTest PRODUCT_NAME "InsongTest")
+    target_sources(InsongTest PRIVATE tests/InsongTest.cpp insong/Music.cpp insong/Ideas.cpp insong/Drums.cpp)
+    target_include_directories(InsongTest PRIVATE insong)
+    target_compile_definitions(InsongTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(InsongTest PRIVATE juce::juce_audio_basics PUBLIC juce::juce_recommended_config_flags)
 
     # the whole plug-in: recording, playing, files, the window
-    juce_add_console_app(IntoneWindowTest PRODUCT_NAME "IntoneWindowTest")
-    target_sources(IntoneWindowTest PRIVATE tests/IntoneWindowTest.cpp ${INTONE_SOURCES} ${VOXFX_SHARED_SOURCES})
-    target_include_directories(IntoneWindowTest PRIVATE intone shared aeth)
+    juce_add_console_app(InsongWindowTest PRODUCT_NAME "InsongWindowTest")
+    target_sources(InsongWindowTest PRIVATE tests/InsongWindowTest.cpp ${INSONG_SOURCES} ${VOXFX_SHARED_SOURCES})
+    target_include_directories(InsongWindowTest PRIVATE insong shared aeth)
     if(MSVC)
-        target_compile_options(IntoneTest PRIVATE /utf-8)
-        target_compile_options(IntoneWindowTest PRIVATE /utf-8)
+        target_compile_options(InsongTest PRIVATE /utf-8)
+        target_compile_options(InsongWindowTest PRIVATE /utf-8)
     endif()
-    target_compile_definitions(IntoneWindowTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-    target_link_libraries(IntoneWindowTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+    target_compile_definitions(InsongWindowTest PRIVATE VOXFX_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(InsongWindowTest PRIVATE VoxData juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
         PUBLIC juce::juce_recommended_config_flags)
 endif()

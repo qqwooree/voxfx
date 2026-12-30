@@ -1,6 +1,6 @@
-# Real melodies for Intone: cuts pieces out of the songs of POP909 (github.com/music-x-lab/POP909-Dataset, MIT).
-#   python -I intone_songs.py <POP909 folder> <out.txt> [bars]      one piece per line: id|key|start length pitch;...
-# and compares what Intone said:  python -I intone_songs.py compare <pieces.txt> <answers.txt>
+# Real melodies for Insong: cuts pieces out of the songs of POP909 (github.com/music-x-lab/POP909-Dataset, MIT).
+#   python -I insong_songs.py <POP909 folder> <out.txt> [bars]      one piece per line: id|key|start length pitch;...
+# and compares what Insong said:  python -I insong_songs.py compare <pieces.txt> <answers.txt>
 import sys, os, mido, random
 from collections import Counter
 PC={'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'Fb':4,'F':5,'E#':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11,'Cb':11}

@@ -15,3 +15,5 @@ Install Aeth, press **Установить** (Install) on a plug-in, open your D
 Установи Aeth, нажми **Установить** на плагине, открой DAW. Новые плагины и обновления появятся в Aeth сами.
 
 `catalog.json` here is signed (`catalog.json.sig`, Ed25519); Aeth refuses anything that does not verify.
+
+Чужие библиотеки и их лицензии: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

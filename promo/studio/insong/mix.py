@@ -1,4 +1,4 @@
-# Sound of the Intone video: the parts exactly as the plug-in plays them, plus a drum beat that joins later.
+# Sound of the Insong video: the parts exactly as the plug-in plays them, plus a drum beat that joins later.
 #   python mix.py <folder with genre<G>_<part>.wav> <out.wav>
 import numpy as np, soundfile as sf, sys
 from scipy.signal import butter, sosfilt, resample_poly

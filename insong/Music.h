@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-// Everything Intone knows about music. No sound and no window in here, and the same input always gives the
+// Everything Insong knows about music. No sound and no window in here, and the same input always gives the
 // same notes, so a project opens with exactly what was chosen.
 namespace music
 {
@@ -60,7 +60,9 @@ namespace music
     constexpr int numGenres = 8;
     Genre guessGenre (double bpm);
 
-    enum Part { chordPart, bassPart, secondPart, numParts };
+    enum Part { chordPart, bassPart, secondPart, kickPart, snarePart, hatPart, openPart, percPart, numParts };
+    constexpr int numTuned = 3;                        // the parts before the drums
+    inline bool isDrum (int part) { return part >= numTuned; }
 
     // What the user chose. Every number counts variants from the best one on.
     struct Choice
@@ -69,8 +71,10 @@ namespace music
         Genre genre = Genre::trap;
         int harmony = 0;                               // which chords
         std::array<int, numParts> variant {};          // how a part plays
-        std::array<float, numParts> density { 0.35f, 0.45f, 0.4f };   // 0 calm .. 1 busy
-        bool operator== (const Choice& o) const { return key == o.key && genre == o.genre && harmony == o.harmony && variant == o.variant && density == o.density; }
+        std::array<float, numParts> density { 0.35f, 0.45f, 0.4f, 0.4f, 0.3f, 0.45f, 0.3f, 0.3f };   // 0 calm .. 1 busy
+        juce::StringArray own;                         // chords the melody was written over, one degree per bar: they are offered first
+        int bars = 4;                                  // how long drums without a melody are
+        bool operator== (const Choice& o) const { return key == o.key && genre == o.genre && harmony == o.harmony && variant == o.variant && density == o.density && own == o.own && bars == o.bars; }
     };
 
     struct Song
@@ -80,11 +84,13 @@ namespace music
         int beatsPerBar = 4;
         Chords chords;
         std::array<Notes, numParts> parts;
-        std::array<const char*, numParts> manner { "", "", "" };   // id of the way a part plays: "hold", "answer"...
+        std::array<const char*, numParts> manner { "", "", "", "", "", "", "", "" };   // id of the way a part plays: "hold", "answer"...
     };
 
     int numHarmonies (const Melody&, const Choice&);
     Song accompany (const Melody&, const Choice&);
+    Song drumsAlone (const Choice&);                   // nothing but a beat
+    int numVariants (Genre, Part);
 
     // how well the chords carry the melody, about -1.5..1 (tests)
     double fitOf (const Notes& melody, const Chords&, int beatsPerBar);

@@ -48,10 +48,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RetakeProcessor::createLayou
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "phoneMix", 1 }, "Phone Mix", pct, 1.0f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction (percent)));
 
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "verbOn", 1 }, "Backverb On", false));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "verbSize", 1 }, "Backverb Size", pct, 0.65f,
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "verbOn", 1 }, "Reverse Reverb On", false));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "verbSize", 1 }, "Reverse Reverb Size", pct, 0.65f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction (percent)));
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "verbMix", 1 }, "Backverb Mix", pct, 0.3f,
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "verbMix", 1 }, "Reverse Reverb Mix", pct, 0.3f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction (percent)));
 
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "bypass", 1 }, "Bypass", false));
