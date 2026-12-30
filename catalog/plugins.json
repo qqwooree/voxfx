@@ -3,7 +3,7 @@
     "version": "1.5.0",
     "notes": "News on top of the library. Updates no longer break when FL Studio is open.",
     "homepage": "https://qqwooree.github.io/aeth/",
-    "notes_ru": "Новости видно прямо в лаунчере. Обновление больше не сломает плагин, если забыл закрыть FL Studio.",
+    "notes_ru": "Новости видно прямо в лаунчере, и обновление больше не ломает плагины.",
     "author": "qqwooree",
     "author_url": "https://t.me/qqwooree"
   },
