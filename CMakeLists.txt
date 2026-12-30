@@ -21,7 +21,7 @@ else()
     include(FetchContent)
     FetchContent_Declare(JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG 8.0.4
+        GIT_TAG 8.0.18-security      # from 8.0.11 on the VST3 SDK inside is under the MIT licence
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(JUCE)
     # JUCE has no way to pass options to the browser inside the window. The friend's window in Invite needs one: browsers hold a

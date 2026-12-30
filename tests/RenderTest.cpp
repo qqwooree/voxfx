@@ -21,7 +21,7 @@ static void setParam (VoxProcessorBase& p, const juce::String& id, float value)
 
 static void snapshot (VoxProcessorBase& p, const juce::File& file)
 {
-    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditorIfNeeded());
     ed->setVisible (true);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
     file.deleteFile();
