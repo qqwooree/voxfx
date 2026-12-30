@@ -76,9 +76,8 @@ def main():
     launcher["packages"] = {}
     prev_l = prev.get("launcher", {})
     for plat, pattern in LAUNCHER_FILES.items():
-        pkg = package(a.packages, pattern.format(v=lv), a.base_url)
-        if pkg is None and prev_l.get("version") == lv:
-            pkg = prev_l.get("packages", {}).get(plat)
+        pkg = prev_l.get("packages", {}).get(plat) if prev_l.get("version") == lv else None
+        pkg = pkg or package(a.packages, pattern.format(v=lv), a.base_url)
         if pkg:
             launcher["packages"][plat] = pkg
     out["launcher"] = launcher
@@ -95,9 +94,8 @@ def main():
         same_version = old.get("version") == p["version"]
         entry["packages"] = {}
         for plat in PLATFORMS:
-            pkg = package(a.packages, f"{p['name']}-{p['version']}-{plat}.zip", a.base_url)
-            if pkg is None and same_version:
-                pkg = old.get("packages", {}).get(plat)
+            pkg = old.get("packages", {}).get(plat) if same_version else None      # published once: never changed again
+            pkg = pkg or package(a.packages, f"{p['name']}-{p['version']}-{plat}.zip", a.base_url)
             if pkg:
                 entry["packages"][plat] = pkg
         for key in ("thumb", "art"):       # thumb: Aeth 1.1 card image, art: Aeth 1.2+ card artwork
