@@ -212,6 +212,19 @@ static void ideasAndDrums()
         expect (! p.isDrumsAlone() && p.isIdea() && p.getChoice().genre == Genre::drill && p.getSong().parts[snarePart] == kick && p.getChoice().variant[hatPart] == variants[hatPart], "a melody joins, the drums stay");
         p.undo();
         expect (p.isDrumsAlone(), "back to the drums alone");
+        {
+            P t;
+            t.setGenre (Genre::lofi);
+            t.suggest();
+            const bool slow = t.getBpm() == 80.0;
+            t.setGenre (Genre::house);
+            const bool fast = t.getBpm() == 124.0;
+            t.undo();
+            const bool back = t.getBpm() == 80.0;
+            t.setBpm (95.0);
+            t.setGenre (Genre::trap);
+            expect (slow && fast && back && t.getBpm() == 95.0, "the usual tempo of the genre, until another one is chosen");
+        }
         // files: every drum alone on C5, all of them with the numbers of a kit
         for (int part = kickPart; part < numParts; ++part)
         {

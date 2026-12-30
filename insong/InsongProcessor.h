@@ -122,12 +122,13 @@ private:
     void resetVariants (bool drums = true);
     void think();                                         // writes the melody of the present idea
     void setDrumsHeard (bool);
+    void usualTempo();                                    // of the genre, as long as nobody else says one
 
     // ---- one step back ----
     struct Moment
     {
         music::Melody melody; juce::String name; double phase; music::KeyGuess guess; music::Choice choice;
-        std::array<bool, music::numParts> on, kept; bool genreChosen, drumsOnly; int idea; juce::uint32 seed;
+        std::array<bool, music::numParts> on, kept; bool genreChosen, drumsOnly; int idea; juce::uint32 seed; double bpm; bool bpmChosen;
     };
     std::vector<Moment> past;
     int lastChange = 0;
@@ -143,7 +144,7 @@ private:
     music::Song song;
     int harmonies = 0;
     std::array<bool, music::numParts> on { true, true, true }, kept {};
-    bool genreChosen = false, quietNow = false, drumsOnly = false, drumsSeen = false;
+    bool genreChosen = false, quietNow = false, drumsOnly = false, drumsSeen = false, bpmChosen = false;
     int idea = 0;                                         // which one, 0 = the melody is the user's
     juce::uint32 seed = 0;                                // where the ideas of this project begin: nobody else gets the same ones
     double ownBpm = 140.0;

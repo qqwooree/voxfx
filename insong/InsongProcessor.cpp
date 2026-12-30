@@ -153,7 +153,7 @@ void InsongProcessor::remember (int change)
     lastChange = change;
     lastTime = now;
     if (same) return;
-    past.push_back ({ melody, melodyName, phase, guess, choice, on, kept, genreChosen, drumsOnly, idea, seed });
+    past.push_back ({ melody, melodyName, phase, guess, choice, on, kept, genreChosen, drumsOnly, idea, seed, ownBpm, bpmChosen });
     if (past.size() > 60) past.erase (past.begin());
 }
 
@@ -177,6 +177,9 @@ void InsongProcessor::undo()
     drumsOnly = m.drumsOnly;
     idea = m.idea;
     seed = m.seed;
+    ownBpm = m.bpm;
+    sharedBpm = ownBpm;
+    bpmChosen = m.bpmChosen;
     rebuild();
     if (! hasSong()) stop();
 }
@@ -208,6 +211,8 @@ void InsongProcessor::suggest()
         if (seed == 0) seed = (juce::uint32) juce::Random::getSystemRandom().nextInt() | 1u;
         if (! genreChosen) choice.genre = guessGenre (getBpm());
         choice.key = keyFor (choice.genre, seed);
+        melody = {};
+        usualTempo();
         choice.own.clear();
         if (! drumsSeen && ! hostPlaying) { drumsSeen = true; setDrumsHeard (true); }      // a whole beat at once, unless something plays already
         resetVariants (false);
@@ -241,6 +246,7 @@ void InsongProcessor::suggestDrums()
     idea = 0;
     choice.own.clear();
     drumsOnly = drumsSeen = true;
+    usualTempo();
     phase = 0.0;
     listened = false;
     setDrumsHeard (true);
@@ -361,6 +367,7 @@ void InsongProcessor::setGenre (Genre g)
     remember (2);
     choice.genre = g;
     resetVariants();
+    usualTempo();
     if (isIdea()) think();                               // melodies sound different there, too
     rebuild();
 }
@@ -410,7 +417,16 @@ void InsongProcessor::setBpm (double b)
 {
     ownBpm = juce::jlimit (40.0, 240.0, b);
     sharedBpm = ownBpm;
+    bpmChosen = true;
     sendChangeMessage();
+}
+
+void InsongProcessor::usualTempo()
+{
+    static const double usual[numGenres] = { 140.0, 142.0, 155.0, 130.0, 78.0, 80.0, 110.0, 124.0 };
+    if (bpmChosen || hasHostBpm() || (! melody.isEmpty() && ! isIdea())) return;       // a recorded melody keeps the speed it was played in
+    ownBpm = usual[(int) choice.genre];
+    sharedBpm = ownBpm;
 }
 
 //==============================================================================
@@ -759,6 +775,7 @@ void InsongProcessor::getStateInformation (juce::MemoryBlock& block)
     x.setAttribute ("drumsOnly", drumsOnly);
     x.setAttribute ("drumsSeen", drumsSeen);
     x.setAttribute ("bpm", ownBpm);
+    x.setAttribute ("bpmChosen", bpmChosen);
     x.setAttribute ("melodyOn", melodyOn);
     x.setAttribute ("followHost", followHost.load());
     x.setAttribute ("quietNow", quietNow);
@@ -814,6 +831,7 @@ void InsongProcessor::setStateInformation (const void* data, int size)
         partAudible[(size_t) p] = on[(size_t) p];
     }
     ownBpm = juce::jlimit (40.0, 240.0, x->getDoubleAttribute ("bpm", 140.0));
+    bpmChosen = x->getBoolAttribute ("bpmChosen", true);
     sharedBpm = ownBpm;
     melodyOn = x->getBoolAttribute ("melodyOn", true);
     followHost = x->getBoolAttribute ("followHost", true);
